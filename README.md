@@ -1,37 +1,83 @@
-# Mon Campus
+# Mon Campus — Smart Campus for FST Sidi Bouzid
 
-Mon Campus is a digital platform for students, professors and administration of the
-Faculty of Sciences and Technologies of Sidi Bouzid (FST Sidi Bouzid), Tunisia.
-It was built for a university hackathon.
+Mon Campus is the digital campus platform for students, professors and the administration of the **Faculty of Sciences and Technologies of Sidi Bouzid (FST Sidi Bouzid), Tunisia**.
 
-The system has three parts:
+Built for the **IZ Academy hackathon (5–6 December 2026)**.
 
-- **Mobile app** (Android) for students.
-- **Admin / Professor dashboard** (web).
-- **Backend** (API) that checks permissions and talks to Firebase.
+- 📱 **Mobile app (Android)** — students (and professors, for QR attendance)
+- 🖥️ **Admin / Professor dashboard (web)** — administration and professors
+- ⚙️ **Backend (API)** — Express + Firebase Admin SDK; it checks every sensitive action
 
-> Everything runs **locally** with the Firebase Emulator Suite. Nothing is deployed
-> and no paid service is used.
+## Try it now
 
-## Table of contents
+### Live demo
 
-1. [Key rules](#1-key-rules)
-2. [Architecture](#2-architecture)
-3. [Tech stack](#3-tech-stack)
-4. [Project structure](#4-project-structure)
-5. [Current status](#5-current-status)
-6. [Prerequisites](#6-prerequisites)
-7. [First-time setup](#7-first-time-setup)
-8. [How to run everything](#8-how-to-run-everything)
-9. [Demo accounts](#9-demo-accounts)
-10. [Troubleshooting](#10-troubleshooting)
-11. [Security notes](#11-security-notes)
-12. [Roadmap](#12-roadmap)
-13. [Team](#13-team)
+| Service | URL |
+|---|---|
+| Backend API | https://mon-campus-backend.onrender.com |
+| Backend health check | https://mon-campus-backend.onrender.com/health |
+| Admin dashboard | https://mon-campus-admin.onrender.com |
 
-## 1. Key rules
+> Render's free tier puts the backend to sleep after ~15 minutes without traffic. The first request can take 30–60 seconds to wake it up — wait and retry once. The mobile app retries automatically once the backend is warm.
 
-- There is **no public sign-up**. Only the administration creates student and professor accounts.
+### Android app (APK)
+
+1. **Get the APK** — download `app-release.apk` from the [latest release](https://github.com/azaizoz/smart_compus/releases), or [build it yourself](#build-the-apk).
+2. **Uninstall any older Mon Campus build first.** Android refuses to install the APK over an older build signed with a different key ("the package is in conflict with a package already present").
+3. Install the APK (allow "Install unknown apps" for your browser or file manager when asked).
+4. Log in with a demo account below.
+
+### Demo accounts
+
+Password for every demo account: `DemoPassword2026!`
+
+| Role | Email |
+|---|---|
+| Admin | `admin@moncampus.local` |
+| Professor (demo) | `prof.one@moncampus.local`, `prof.two@moncampus.local` |
+| Professor (real) | `<slug>@moncampus.local` for each of the 45 real FSTSBZ professors (see `backend/src/scripts/seedTimetables.ts`) |
+| Student — SI1 | `student.si1g1@moncampus.local` … `student.si1g5@moncampus.local` (SI1-Gr1 to SI1-Gr5) |
+| Student — TIC1 | `student.tic1g1@moncampus.local` … `student.tic1g3@moncampus.local` (TIC1-Gr1 to TIC1-Grp3) |
+| Student — TIC2 | `student.tic2g1@moncampus.local` (TIC2-Gr1) |
+| Student (demo) | `student.one@moncampus.local`, `student.two@moncampus.local`, `student.three@moncampus.local` |
+
+> Demo accounts use `@moncampus.local` addresses. They have no real mailbox, so password-reset emails cannot reach them. All demo data is fictional.
+
+**First things to try** (as `student.si1g1@moncampus.local`): the SI1-Gr1 timetable, **Salle libre** (free rooms), **Rappel examen** (exams + countdown), **Clubs**, and the chatbot (floating button).
+
+## Features
+
+### Students — mobile app
+
+- **Registration** — students create their own account from the login screen (name, email, password, group).
+- **Timetable** — the real FSTSBZ S1 2026/2027 timetables: 9 groups, 27 courses, 246 sessions.
+- **QR attendance** — scan the professor's QR code (signed token, rotates every 60 s) or type the 6-digit code.
+- **Grades** — TP 20% + DS 30% + Examen 50%, visible once the professor publishes them.
+- **Ftouri** — canteen tickets: 5 tickets = 1 DT (student) / 2 DT (personnel).
+- **Salle libre** — free rooms for a chosen day and time slot.
+- **Rappel examen** — upcoming exams with countdown; one tap adds a reminder.
+- **Notifications** — push notifications + in-app inbox (cancellations, new sessions, grades, exams).
+- **Clubs** — browse faculty clubs and join / leave.
+- **Announcements, reminders, support** — targeted announcements, personal reminders, help tickets answered by the admin.
+- **Chatbot** — answers timetable, grades and Ftouri questions (local intents + Gemini fallback).
+- **Forgot password** — reset link sent by email.
+
+### Professors — mobile app + dashboard
+
+- Timetable of their own courses, with a QR code generator per session.
+- Cancel / restore a session (students are notified automatically).
+- Enter and publish grades; see the list of upcoming DS exams above the grades.
+- Browse clubs, read announcements, receive notifications.
+
+### Administration — dashboard
+
+- Manage users, departments, groups, courses and timetable slots (with a free-room picker).
+- Create exams, clubs and announcements; validate Ftouri tickets; answer support tickets.
+- See all grades, attendance sessions and club members.
+
+## Key rules
+
+- Students register themselves from the mobile app (name, email, password, group) — `POST /api/auth/register`. Admin validation of new signups is on the roadmap.
 - A student sees only their own data and the timetable of their group.
 - A professor sees only their own courses and sessions.
 - The administration has wider permissions.
@@ -39,142 +85,73 @@ The system has three parts:
 - Security is **default deny** with least privilege.
 - Campus timezone: `Africa/Tunis`.
 
-## 2. Architecture
+## Architecture
 
 ```text
  Flutter app (Android)  --->\
-                             >---> Backend (Express, port 4001) ---> Firebase Auth + Firestore
- React dashboard (web)  --->/                                         (local Emulator Suite)
+                             >---> Backend (Express, Render) ---> Firebase Auth + Firestore
+ React dashboard (web)  --->/        (project: mon-compus)
 ```
 
-- The apps log in with Firebase Auth and send the ID token to the backend
-  (`Authorization: Bearer <token>`).
-- The backend uses the Firebase Admin SDK. The Admin SDK bypasses Firestore
-  Security Rules, so the backend must check roles and ownership itself.
+- The apps log in with Firebase Auth and send the ID token to the backend (`Authorization: Bearer <token>`).
+- The backend uses the Firebase Admin SDK. The Admin SDK bypasses Firestore Security Rules, so the backend checks roles and ownership itself.
 - Firestore Security Rules are an extra layer. Clients cannot write sensitive data directly.
+- Local development uses the Firebase Emulator Suite (see below); production uses the real `mon-compus` Firebase project.
 
-## 3. Tech stack
+## Tech stack
 
 | Part | Technologies |
 |---|---|
-| Mobile app | Flutter, Dart, Riverpod, GoRouter, Arabic + French (RTL), package `tn.fstsbz.moncampus` |
+| Mobile app | Flutter, Dart, Riverpod, GoRouter, Firebase Messaging, Arabic + French (RTL), package `tn.fstsbz.moncampus` |
 | Dashboard | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Node.js, TypeScript, Express, Firebase Admin SDK, Zod |
-| Firebase | Authentication, Cloud Firestore, Emulator Suite (Spark plan) |
+| Backend | Node.js 22, TypeScript, Express, Firebase Admin SDK, Zod, Gemini API (chatbot) |
+| Firebase | Authentication, Cloud Firestore, Cloud Messaging (Spark plan) |
+| Hosting | Render (backend web service + admin static site, Blueprint in `render.yaml`) |
 
-## 4. Project structure
+## Project structure
 
 ```text
 smart-campus/
-├── firebase/      Emulator config, Firestore rules, rules tests
-├── backend/       Express API, seed script, tests
-├── admin_web/     React dashboard for admin and professors
-├── mobile_app/    Flutter Android app for students
-└── docs/          API contracts and Firestore schema contract
+├── render.yaml     Render Blueprint (backend + admin site)
+├── run_demo.sh     One command to start emulators + backend + dashboard (+ app)
+├── firebase/       Emulator config, Firestore rules + indexes, rules tests
+├── backend/        Express API, seed scripts, tests
+├── admin_web/      React dashboard for admin and professors
+├── mobile_app/     Flutter Android app for students
+└── docs/           API contracts and Firestore schema contract
 ```
 
 Useful documents:
 
-- `docs/api_contracts.md` : the API endpoints.
-- `docs/firestore_schema_contract.md` : Firestore collections.
+- `docs/api_contracts.md` — the API endpoints.
+- `docs/firestore_schema_contract.md` — Firestore collections.
 
-## 5. Current status
+## Run it locally
 
-We separate three things: **implemented**, **verified by hand**, and **planned**.
+Prerequisites: Node.js 22 + npm, Java 21 (for the Firebase Emulator), Flutter (stable), Android Studio + Android SDK + one AVD.
 
-### Verified by hand (we ran it and saw the result)
-
-| Item | Result |
-|---|---|
-| Backend build | OK |
-| `GET /health` | HTTP 200 |
-| Firebase Auth + Firestore emulators | Running |
-| Seed script | OK |
-| Admin login on the web dashboard | OK |
-| Android app builds and runs on an Android emulator | OK |
-| Student login on the mobile app, timetable is shown | OK |
-
-### Implemented in code but not fully tested
-
-- Admin and professor dashboard screens.
-- Endpoints: `/api/me`, `/api/admin/users`, academics and timetable endpoints.
-- Firestore Security Rules.
-- Tests files exist in the project, but we have not run a full test campaign.
-
-### Planned only (not implemented yet)
-
-QR attendance, class cancellations, messaging, FAQ chatbot, clubs, venue reservations,
-notifications. See the [Roadmap](#12-roadmap).
-
-A full end-to-end test of all roles and all features is planned after the mobile
-app is complete.
-
-## 6. Prerequisites
-
-| Tool | Check command | Note |
-|---|---|---|
-| Node.js + npm | `node -v` and `npm -v` | For backend, dashboard, Firebase tools |
-| Java (JDK) | `java -version` | Needed by the Firebase Emulator. We used OpenJDK 21 |
-| Flutter | `flutter --version` | We used 3.50.1 (stable) |
-| Android Studio + Android SDK + one AVD | `flutter doctor` | To run the Android emulator |
-
-`flutter doctor` may complain about Chrome. You can ignore it, we do not build for web with Flutter.
-
-## 7. First-time setup
-
-Run these commands once.
-
-From the project root `smart-campus/`:
+Install dependencies once (from the project root):
 
 ```bash
 npm --prefix firebase install
 npm --prefix backend install
 npm --prefix admin_web install
+cd mobile_app && flutter pub get && cd ..
 ```
 
-These commands install the Node dependencies.
-
-Optional environment files (the code has safe local defaults, so this is optional for now):
+Start everything with one command:
 
 ```bash
-cp backend/.env.example backend/.env
-cp admin_web/.env.example admin_web/.env
+./run_demo.sh
 ```
 
-Never commit a real `.env` file. `.env` is ignored by Git.
+This starts the Firebase emulators (Auth `127.0.0.1:9099`, Firestore `127.0.0.1:8080`, Emulator UI http://127.0.0.1:4000), seeds the demo data, starts the backend (http://localhost:4001) and the dashboard (http://localhost:5173), and optionally launches the Android app. Use `./run_demo.sh --no-app` to skip the app.
 
-Backend variables: `PORT` (4001), `CORS_ORIGIN` (the dashboard URL),
-`FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_EMULATOR_HOST`, `FIRESTORE_EMULATOR_HOST`.
-`QR_MASTER_SECRET_V1` and `DIGITAL_ID_PEPPER_V1` are reserved for future features.
+> The emulator does **not** save data. Every time you restart it, the demo data is seeded again.
 
-Then install the Flutter dependencies:
+To run the app on a physical phone over USB, use `adb reverse` (ports 9099, 8080, 4001) with `EMULATOR_HOST=127.0.0.1` — see `mobile_app/lib/core/config/app_config.dart`.
 
-```bash
-cd mobile_app
-flutter pub get
-```
-
-## 8. How to run everything
-
-Use one terminal per service and keep them open.
-Run the commands from the project root `smart-campus/` unless it says otherwise.
-
-### Terminal 1: Firebase Emulators
-
-```bash
-npm --prefix firebase run emulators
-```
-
-Starts Auth (`127.0.0.1:9099`), Firestore (`127.0.0.1:8080`) and the Emulator UI
-at http://127.0.0.1:4000. Keep it open.
-
-### Terminal 2: Backend
-
-```bash
-npm --prefix backend run dev
-```
-
-Starts the API at http://localhost:4001. Keep it open. In another terminal, check it:
+Check the backend:
 
 ```bash
 curl -i http://127.0.0.1:4001/health
@@ -182,131 +159,69 @@ curl -i http://127.0.0.1:4001/health
 
 You should see `HTTP 200` and `{"status":"ok","project":"mon-compus","timezone":"Africa/Tunis"}`.
 
-### Terminal 3: Seed demo data
+## Build the APK
 
-```bash
-npm --prefix backend run seed
-```
-
-Creates fictional demo accounts and data in the emulator.
-
-> **Important:** the emulator does **not** save data. Every time you restart the
-> emulator, run the seed again.
-
-### Terminal 4: Admin dashboard
-
-```bash
-npm --prefix admin_web run dev
-```
-
-Open http://localhost:5173 and log in with a demo account.
-
-### Terminal 5: Mobile app (Android emulator)
-
-List the Android emulators and start one:
-
-```bash
-flutter emulators
-flutter emulators --launch <emulator_id>
-```
-
-Wait for the Android home screen, then check that Flutter sees it:
-
-```bash
-flutter devices
-```
-
-Run the app from `mobile_app/`:
+From the project root:
 
 ```bash
 cd mobile_app
-flutter run -d <device_id>
+API_KEY=$(python3 -c "import json;d=json.load(open('android/app/google-services.json'));print([c['api_key'][0]['current_key'] for c in d['client'] if c['client_info']['android_client_info']['package_name']=='tn.fstsbz.moncampus'][0])")
+flutter build apk --release \
+  --dart-define=USE_EMULATOR=false \
+  --dart-define=API_BASE_URL=https://mon-campus-backend.onrender.com/api \
+  --dart-define=FIREBASE_API_KEY=$API_KEY \
+  --dart-define=FIREBASE_APP_ID=1:143692948289:android:26b7b1355cebb000f537c0 \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
 ```
 
-The first build is slow (5 to 15 minutes) because Gradle downloads many files.
-Next builds are faster.
+The APK is built at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`.
 
-Notes:
+> The release APK is currently signed with the debug key (see `mobile_app/android/app/build.gradle.kts`). That is fine for demo distribution, but a real release keystore is required before publishing to the Play Store — and all testers must uninstall older builds signed with a different key first.
 
-- On the Android emulator, `10.0.2.2` means your computer. The app uses it to reach
-  the backend (`http://10.0.2.2:4001/api`) and the Firebase emulators.
-- Defaults are in `mobile_app/lib/core/config/app_config.dart`. They can be changed
-  with `--dart-define` (`USE_EMULATOR`, `EMULATOR_HOST`, `API_BASE_URL`).
-- In the `flutter run` terminal, do not press keys like `q` unless you want to quit the app.
+## Deployment (Render)
 
-## 9. Demo accounts
+The project deploys from the `main` branch of https://github.com/azaizoz/smart_compus via the Blueprint in `render.yaml`:
 
-> Local emulator only. Fictional data. **Never use these in a real environment.**
+- **mon-campus-backend** — Node web service (`backend/`), health path `/health`.
+- **mon-campus-admin** — static site (`admin_web/`).
 
-Password for all accounts: `DemoPassword2026!`
+Secrets are set in the Render dashboard, never in Git: `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `QR_MASTER_SECRET_V1`, `VITE_FIREBASE_API_KEY`.
 
-| Role | Email |
-|---|---|
-| Admin | `admin@moncampus.local` |
-| Professor | `prof.one@moncampus.local`, `prof.two@moncampus.local` |
-| Student | `student.one@moncampus.local`, `student.two@moncampus.local`, `student.three@moncampus.local` |
-
-Type the email carefully: `moncampus`, not `moncompus`. A typo gives the error
-"There is no user record".
-
-What to expect:
-
-- **Dashboard:** log in as admin to manage users and the academic structure.
-- **Mobile app:** log in as a student to see the timetable of the student's group.
-
-## 10. Troubleshooting
-
-**A port is already used or a service is not running.** Check the ports:
+Seed the production database after deploying (from `backend/`):
 
 ```bash
-ss -ltn | grep -E ':(9099|8080|4000|4001|5173)\b'
+FIREBASE_SERVICE_ACCOUNT_JSON="$(cat ~/.config/mon-campus/service-account.json)" USE_EMULATOR=false npx tsx src/scripts/seedProduction.ts
 ```
 
-`9099`, `8080`, `4000` are the Firebase emulators, `4001` is the backend, `5173` is the dashboard.
+## Troubleshooting
 
-**"There is no user record" on login.** Either the email has a typo, or the emulator was
-restarted and the seed data is gone. Run the seed again (Terminal 3).
+- **"There is no user record" on login.** Typo in the email (`moncampus`, not `moncompus`), or the emulator was restarted and the seed data is gone — run the seed again.
+- **A port is already used.** Check `ss -ltn | grep -E ':(9099|8080|4000|4001|5173)\b'` — 9099/8080/4000 are the emulators, 4001 the backend, 5173 the dashboard. Kill a stale backend with `fuser -k 4001/tcp` before re-running `run_demo.sh`.
+- **The Android emulator is not detected.** Run `flutter devices`. `flutter doctor` may warn about several `adb` binaries.
+- **APK install fails ("package is in conflict with a package already present").** Uninstall the older Mon Campus build first, then install the APK.
+- **First login after idle fails.** The Render free tier sleeps; warm it with `curl https://mon-campus-backend.onrender.com/health` and retry.
+- **No notification in the emulator.** Real push needs a production APK + real Firebase. In the emulator, notifications land in the in-app inbox (`notification_outbox` in Firestore).
+- **Gradle / Android build errors.** The project uses the new Android Gradle Plugin style (see `mobile_app/android/app/build.gradle.kts`). Do not copy old tutorials that use `kotlinOptions`.
 
-**The Android emulator is not detected.** Run `flutter devices`. `flutter doctor` may warn
-about several `adb` binaries; this can cause detection problems.
+## Security notes
 
-**Gradle / Android build errors.** The project already uses the new Android Gradle Plugin
-style (see `mobile_app/android/app/build.gradle.kts`). Do not copy old tutorials that use
-`kotlinOptions` or the `kotlin-android` plugin.
-
-**`intl` version conflict.** `pubspec.yaml` uses `intl: ^0.20.3` because Flutter 3.50.1
-requires it through `flutter_localizations`.
-
-**Backend does not start.** Read the error in Terminal 2. It usually names the missing or
-invalid environment variable.
-
-## 11. Security notes
-
-- No secrets in Git or in client code. Keep `.env` files local.
+- No secrets in Git or in client code. Keep `.env` files and the service-account key local (the key lives at `~/.config/mon-campus/service-account.json`, never in the repo).
 - The backend verifies roles, account status and ownership for sensitive actions.
 - The Admin SDK bypasses Firestore Rules, so backend checks are required.
-- `npm audit` shows vulnerability warnings. **Do not run `npm audit fix --force`.**
-  It can change dependency versions and break the project. Discuss with the team first.
-- Billing, Blaze plan, deployment, Cloud Functions and paid APIs are not used.
+- `npm audit` shows vulnerability warnings. **Do not run `npm audit fix --force`.** It can change dependency versions and break the project.
+- The release APK is signed with the debug key — see [Build the APK](#build-the-apk).
+- Demo accounts are fictional and must be deleted/disabled before any real use.
 
-## 12. Roadmap
+## Roadmap
 
-Planned features (not implemented yet):
+Next, in order:
 
-- QR attendance (the professor starts a session, the QR code changes every 60 seconds,
-  the server time is the reference). Limit to document: a screenshot can be reused
-  inside the validity window of a code, so QR does not stop all cheating.
-- Class cancellations and restore (the original timetable is never deleted).
-- Messaging between students and professors.
-- FAQ chatbot (no AI API, answers come from an admin-approved knowledge base).
-- Official clubs and event requests with admin approval.
-- Venue reservations (non-teaching venues only).
-- Notifications with a local outbox.
+- **Academic calendar** — holidays, semester dates, exam and vacation dates.
+- **Admin validation** — new signups wait for admin approval before they can log in.
+- **Rappel du soir** — nightly reminder of tomorrow's exams.
 
-## 13. Team
+Later: a real release keystore and Play Store publication.
 
-| Developer | Area |
-|---|---|
-| Developer 1 | Flutter mobile app |
-| Developer 2 | Backend, Firebase, security, APIs |
-| Developer 3 | React admin dashboard, QA |
+## Team
+
+Built during the IZ Academy hackathon (December 2026) by the Mon Campus team, FST Sidi Bouzid.
