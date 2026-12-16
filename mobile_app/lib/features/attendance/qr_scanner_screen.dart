@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../auth/auth_provider.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/services/outbox.dart';
 import 'attendance_service.dart';
 
 /// Student QR scanner (UC3 + UC4, adapted from Amine's `QrScannerPage`).
@@ -39,6 +41,22 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      // Offline: queue the scan, the backend checks the 60 s token on flush.
+      if (!ref.read(connectivityProvider)) {
+        await ref.read(outboxProvider.notifier).enqueue('qr_scan', {
+          'token': code,
+          'scannedAt': DateTime.now().toIso8601String(),
+        });
+        if (!mounted) return;
+        final isAr = ref.read(localeProvider).languageCode == 'ar';
+        setState(() {
+          _message = isAr
+              ? 'تم حفظ المسح — سيتم الإرسال كي ترجع الـ connexion'
+              : 'Scan enregistré — il sera envoyé au retour de la connexion';
+          _messageColor = Colors.orange;
+        });
+        return;
+      }
       final result = await AttendanceService(ref.read(apiClientProvider)).scan(code);
       if (!mounted) return;
       // ref.read (not watch): this runs in an async callback, after build.

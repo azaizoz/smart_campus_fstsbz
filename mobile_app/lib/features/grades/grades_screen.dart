@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
 import 'grades_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 class GradesScreen extends ConsumerWidget {
   const GradesScreen({super.key});
@@ -26,18 +27,8 @@ class GradesScreen extends ConsumerWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (state.error != null && state.grades.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => ref.read(gradesProvider.notifier).loadGrades(),
-                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
-                    ),
-                  ],
-                ),
+              return LoadErrorView(
+                onRetry: () => ref.read(gradesProvider.notifier).loadGrades(),
               );
             }
             return ListView(

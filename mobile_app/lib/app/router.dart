@@ -6,6 +6,8 @@ import '../features/attendance/qr_scanner_screen.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/auth/login_screen.dart';
 import '../features/grades/grades_screen.dart';
+import '../features/matieres/matieres_screen.dart';
+import '../features/matieres/matiere_detail_screen.dart';
 import '../features/ftouri/ftouri_screen.dart';
 import '../features/announcements/announcements_screen.dart';
 import '../features/chatbot/chatbot_screen.dart';
@@ -17,6 +19,7 @@ import '../features/exams/exams_screen.dart';
 import '../features/clubs/clubs_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/auth/register_screen.dart';
+import '../features/outbox/outbox_screen.dart';
 import '../features/timetable/timetable_screen.dart';
 import '../features/home/home_screen.dart';
 
@@ -51,6 +54,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/grades',
         builder: (context, state) => const GradesScreen(),
+      ),
+      GoRoute(
+        path: '/matieres',
+        builder: (context, state) => const MatieresScreen(),
+      ),
+      GoRoute(
+        path: '/matieres/:courseId',
+        builder: (context, state) => MatiereDetailScreen(
+          courseId: state.pathParameters['courseId'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/ftouri',
@@ -91,6 +104,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/clubs',
         builder: (context, state) => const ClubsScreen(),
+      ),
+      GoRoute(
+        path: '/outbox',
+        builder: (context, state) => const OutboxScreen(),
       ),
       GoRoute(
         path: '/register',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
 import 'announcements_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 class AnnouncementsScreen extends ConsumerWidget {
   const AnnouncementsScreen({super.key});
@@ -34,18 +35,8 @@ class AnnouncementsScreen extends ConsumerWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (state.error != null && state.announcements.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => ref.read(announcementsProvider.notifier).loadAnnouncements(),
-                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
-                    ),
-                  ],
-                ),
+              return LoadErrorView(
+                onRetry: () => ref.read(announcementsProvider.notifier).loadAnnouncements(),
               );
             }
             if (state.announcements.isEmpty) {

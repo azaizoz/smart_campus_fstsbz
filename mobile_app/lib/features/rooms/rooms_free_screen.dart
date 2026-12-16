@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
 import 'rooms_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 const _slots = [
   ('08:30', '10:00'),
@@ -173,18 +174,8 @@ class _RoomsFreeScreenState extends ConsumerState<RoomsFreeScreen> {
               state.freeRooms.isEmpty &&
               state.busyRooms.isEmpty)
             Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _search,
-                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
-                    ),
-                  ],
-                ),
+              child: LoadErrorView(
+                onRetry: _search,
               ),
             )
           else

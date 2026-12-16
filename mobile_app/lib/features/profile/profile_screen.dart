@@ -79,7 +79,31 @@ class ProfileScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
-            onPressed: () => ref.read(authProvider.notifier).signOut(),
+            onPressed: () async {
+              // Logout wipes the offline cache on this phone: confirm first.
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: Text(isAr ? 'تسجيل الخروج' : 'Se déconnecter'),
+                  content: Text(isAr
+                      ? 'سيتم حذف البيانات المخزنة على هذا الهاتف (الجدول، النتائج، الإعلانات).'
+                      : 'Les données enregistrées sur ce téléphone (emploi, notes, annonces) seront supprimées.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(isAr ? 'إلغاء' : 'Annuler'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(isAr ? 'خروج' : 'Déconnexion'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                ref.read(authProvider.notifier).signOut();
+              }
+            },
             icon: const Icon(Icons.logout),
             label: Text(l10n.signOut),
           ),

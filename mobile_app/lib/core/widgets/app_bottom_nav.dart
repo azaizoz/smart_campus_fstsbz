@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
 import '../../features/auth/auth_provider.dart';
 import '../../features/notifications/notifications_provider.dart';
+import '../../core/services/outbox.dart';
 
 enum AppTab { accueil, timetable, grades, more }
 
@@ -13,7 +14,8 @@ class AppBottomNav extends ConsumerWidget {
   final AppTab current;
 
   void _showMoreSheet(
-      BuildContext context, bool isAr, String? role, int unreadCount) {
+      BuildContext context, bool isAr, String? role, int unreadCount,
+      int pendingCount) {
     showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -103,6 +105,24 @@ class AppBottomNav extends ConsumerWidget {
                 },
               ),
             ListTile(
+              leading: const Icon(Icons.pending_actions_outlined),
+              title: Text(isAr ? 'الإجراءات المعلقة' : 'Actions en attente'),
+              trailing: pendingCount > 0
+                  ? CircleAvatar(
+                      radius: 10,
+                      backgroundColor: AppColors.pink,
+                      child: Text(
+                        '$pendingCount',
+                        style: const TextStyle(color: Colors.white, fontSize: 11),
+                      ),
+                    )
+                  : null,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                context.push('/outbox');
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.person_outline),
               title: Text(isAr ? 'الملف الشخصي' : 'Profil'),
               onTap: () {
@@ -166,6 +186,7 @@ class AppBottomNav extends ConsumerWidget {
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
     final role = ref.watch(authProvider).profile?.role;
     final unreadCount = ref.watch(notificationsProvider).unreadCount;
+    final pendingCount = ref.watch(outboxProvider).length;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final barColor = isDark ? AppColors.ink : Colors.white;
     final activeColor = isDark ? AppColors.lime : AppColors.teal;
@@ -219,14 +240,15 @@ class AppBottomNav extends ConsumerWidget {
                 active: current == AppTab.grades,
                 activeColor: activeColor,
                 inactiveColor: inactiveColor,
-                onTap: () => context.push('/grades')),
+                onTap: () => context.push('/matieres')),
             _item(context,
                 icon: Icons.more_horiz,
                 label: isAr ? 'المزيد' : 'Plus',
                 active: current == AppTab.more,
                 activeColor: activeColor,
                 inactiveColor: inactiveColor,
-                onTap: () => _showMoreSheet(context, isAr, role, unreadCount)),
+                onTap: () =>
+                    _showMoreSheet(context, isAr, role, unreadCount, pendingCount)),
           ],
         ),
       ),

@@ -1,17 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
 import '../reminders/reminders_provider.dart';
 
 class ExamsState {
   final List<Exam> exams;
   final bool loading;
+  final bool isOfflineFallback;
   final String? error;
   final Set<String> remindedIds;
 
   const ExamsState({
     this.exams = const [],
     this.loading = false,
+    this.isOfflineFallback = false,
     this.error,
     this.remindedIds = const {},
   });
@@ -25,17 +28,33 @@ class ExamsNotifier extends StateNotifier<ExamsState> {
   }
 
   Future<void> loadExams() async {
+    final profile = _ref.read(authProvider).profile;
     state = ExamsState(exams: state.exams, loading: true, remindedIds: state.remindedIds);
+    final cache = _ref.read(offlineCacheProvider);
     try {
       final api = _ref.read(apiClientProvider);
       final data = await api.getJson('/exams');
       final rawList = data['exams'] as List<dynamic>? ?? [];
+      final exams = rawList.map((e) => Exam.fromJson(e as Map<String, dynamic>)).toList();
+      if (profile != null) await cache.saveExams(profile.uid, exams);
       state = ExamsState(
-        exams: rawList.map((e) => Exam.fromJson(e as Map<String, dynamic>)).toList(),
+        exams: exams,
         loading: false,
         remindedIds: state.remindedIds,
       );
     } catch (err) {
+      if (profile != null) {
+        final cached = await cache.loadExams(profile.uid);
+        if (cached.isNotEmpty) {
+          state = ExamsState(
+            exams: cached,
+            loading: false,
+            isOfflineFallback: true,
+            remindedIds: state.remindedIds,
+          );
+          return;
+        }
+      }
       state = ExamsState(exams: state.exams, loading: false, error: err.toString(), remindedIds: state.remindedIds);
     }
   }
