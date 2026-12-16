@@ -31,6 +31,7 @@ import {
  *   GET  /api/attendance/sheet          (roster + states per session)
  *   PUT  /api/attendance/mark           (manual present/absent)
  *   POST /api/attendance/sheet/validate (manual sheet, records absents)
+ *   POST /api/attendance/sheet/mark-all (whole roster present, one batch)
  *
  * Storage (collections already reserved in `firebase/firestore.rules` and
  * `firebase/firestore.indexes.json` — no rules change was needed):
@@ -1171,6 +1172,85 @@ attendanceRouter.post('/attendance/sheet/validate', requireRole('professor', 'ad
       targetCollection: 'attendance_sessions',
       targetId: session.id,
       summary: `Validated sheet for ${entry.courseCode} on ${sessionDate} (${absentCount} absent)`,
+    });
+
+    res.json({ sheet: await buildSheet(entryId, entry, sessionDate) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Mark whole roster present in one batch (professor owner / admin) ---
+// Students who already scanned keep their QR record (source preserved);
+// everyone else gets a manual present record the professor can then toggle.
+
+const MarkAllSchema = z.object({
+  timetableEntryId: z.string().trim().min(1),
+  sessionDate: SessionDateSchema,
+});
+
+attendanceRouter.post('/attendance/sheet/mark-all', requireRole('professor', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = MarkAllSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const actor = req.actor!;
+    const entryId = parsed.data.timetableEntryId;
+    const entry = await loadOwnedEntry(entryId, req, res);
+    if (!entry) return;
+    const sessionDate = parsed.data.sessionDate ?? todayInTunis();
+    if (await isCancelled(entryId, sessionDate)) {
+      res.status(409).json({ error: 'CLASS_CANCELLED', message: 'This class is cancelled on this date.' });
+      return;
+    }
+
+    const roster = await loadRoster(entry.groupId);
+    const session = await ensureSession(entryId, entry, sessionDate);
+    const sessions = await loadOccurrenceSessions(entryId, sessionDate);
+    const records = await loadOccurrenceRecords(sessions.map((d) => d.id));
+    const latest = latestRecordByStudent(records);
+
+    const nowMs = Date.now();
+    const batch = adminDb.batch();
+    let marked = 0;
+    for (const student of roster) {
+      if (latest.get(student.uid)?.status === 'present') continue;
+      marked += 1;
+      const ref = adminDb.collection('attendance_records').doc(`${session.id}_${student.uid}`);
+      batch.set(ref, {
+        sessionId: session.id,
+        timetableEntryId: entryId,
+        studentId: student.uid,
+        studentCode: student.studentCode,
+        studentFullNameFr: student.fullNameFr,
+        studentFullNameAr: student.fullNameAr,
+        professorId: entry.professorId,
+        courseId: entry.courseId,
+        courseCode: entry.courseCode,
+        groupId: entry.groupId,
+        sessionDate,
+        windowIndex: null,
+        scannedAt: null,
+        scannedAtMs: null,
+        status: 'present',
+        markedBy: 'manual',
+        markedAt: FieldValue.serverTimestamp(),
+        markedAtMs: nowMs,
+        markedByUid: actor.uid,
+      });
+    }
+    await batch.commit();
+    await refreshSessionCounts(session.id);
+
+    await writeAuditLog({
+      action: 'ATTENDANCE_MARK_ALL_PRESENT',
+      actorId: actor.uid,
+      actorRole: actor.role,
+      targetCollection: 'attendance_sessions',
+      targetId: session.id,
+      summary: `Marked all present (${marked}) for ${entry.courseCode} on ${sessionDate}`,
     });
 
     res.json({ sheet: await buildSheet(entryId, entry, sessionDate) });
