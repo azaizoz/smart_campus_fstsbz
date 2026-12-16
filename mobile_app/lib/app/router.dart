@@ -22,6 +22,8 @@ import '../features/auth/register_screen.dart';
 import '../features/outbox/outbox_screen.dart';
 import '../features/timetable/timetable_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/plus/plus_screen.dart';
+import '../features/plus/settings_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authProvider);
@@ -108,6 +110,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/outbox',
         builder: (context, state) => const OutboxScreen(),
+      ),
+      GoRoute(
+        path: '/plus',
+        builder: (context, state) => const PlusScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/register',

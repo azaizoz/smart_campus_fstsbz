@@ -5,6 +5,7 @@ import '../features/auth/auth_provider.dart';
 import '../l10n/app_localizations.dart';
 import 'router.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/theme_provider.dart';
 
 class MonCampusApp extends ConsumerWidget {
   const MonCampusApp({super.key});
@@ -13,6 +14,7 @@ class MonCampusApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(localeProvider);
     final router = ref.watch(routerProvider);
+    final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp.router(
       title: 'Mon Campus',
@@ -30,7 +32,7 @@ class MonCampusApp extends ConsumerWidget {
       ],
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       routerConfig: router,
     );
   }
