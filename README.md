@@ -1,5 +1,9 @@
 # Mon Campus — Smart Campus for FST Sidi Bouzid
 
+<p align="center">
+  <img src="mobile_app/assets/logo-mark.png" alt="Mon Campus logo" width="180">
+</p>
+
 Mon Campus is the digital campus platform for students, professors and the administration of the **Faculty of Sciences and Technologies of Sidi Bouzid (FST Sidi Bouzid), Tunisia**.
 
 Built for the **IZ Academy hackathon (5–6 December 2026)**.

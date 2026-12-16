@@ -167,7 +167,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.school_rounded, size: 56, color: Colors.indigo),
+                Center(
+                  child: Image.asset(
+                    'assets/logo-mark.png',
+                    height: 120,
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Text(
                   l10n.appTitle,
