@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../auth/auth_provider.dart';
@@ -9,24 +10,42 @@ import '../grades/grades_provider.dart';
 import '../timetable/timetable_provider.dart';
 import 'matieres_provider.dart';
 
-Color _averageColor(double? avg) {
-  if (avg == null) return Colors.grey;
-  if (avg < 10) return Colors.red;
-  if (avg < 12) return Colors.orange;
-  return Colors.green;
-}
-
+/// Mes notes, redesigned to the validated mockup (2026-12-16):
+/// title + semester/group subtitle, teal « Moyenne générale » card
+/// with mention chip, then « Par matière » rows with the subject
+/// average on the right. Tap a row for the detail breakdown.
 class MatieresScreen extends ConsumerWidget {
   const MatieresScreen({super.key});
 
-  String _fmt(double? v) =>
-      v == null ? '—' : v.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+  String _fmt(double? v) => v == null ? '—' : v.toStringAsFixed(2);
 
   Future<void> _reload(WidgetRef ref) async {
     await Future.wait([
       ref.read(gradesProvider.notifier).loadGrades(),
       ref.read(timetableProvider.notifier).loadTimetable(),
     ]);
+  }
+
+  String? _mention(double? avg, bool isAr) {
+    if (avg == null) return null;
+    if (avg >= 16) return isAr ? 'تقدير ممتاز' : 'Mention Très Bien';
+    if (avg >= 14) return isAr ? 'تقدير جيد جداً' : 'Mention Bien';
+    if (avg >= 12) return isAr ? 'تقدير جيد' : 'Mention Assez Bien';
+    if (avg >= 10) return isAr ? 'مقبول' : 'Mention Passable';
+    return isAr ? 'دون المعدل' : 'En dessous de la moyenne';
+  }
+
+  String _components(Matiere m, bool isAr) {
+    final parts = <String>[];
+    if (m.grades.any((g) => g.tp != null)) parts.add('TP');
+    if (m.grades.any((g) => g.ds != null)) parts.add('DS');
+    if (m.grades.any((g) => g.examen != null)) {
+      parts.add(isAr ? 'امتحان' : 'Examen');
+    }
+    if (parts.isEmpty) {
+      return isAr ? 'ما فماش نتائج بعد' : 'Pas encore de notes';
+    }
+    return parts.join(' · ');
   }
 
   @override
@@ -36,216 +55,246 @@ class MatieresScreen extends ConsumerWidget {
     final gradesState = ref.watch(gradesProvider);
     final ttState = ref.watch(timetableProvider);
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
-    final filter = ref.watch(matieresFilterProvider);
-    final scheme = Theme.of(context).colorScheme;
-
-    List<Matiere> visible = matieres;
-    if (filter == 1) {
-      visible = matieres.where((m) => m.hasGrades).toList();
-    } else if (filter == 2) {
-      visible = matieres.where((m) => !m.hasGrades).toList();
-    }
+    final profile = ref.watch(authProvider).profile;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkSurface : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+    final textColor = isDark ? AppColors.cream : AppColors.ink;
+    final month = DateTime.now().month;
+    final semester = (month >= 9 || month == 1) ? 1 : 2;
+    final mention = _mention(generalAverage, isAr);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isAr ? 'المواد الدراسية' : 'Mes matières'),
-      ),
       bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
-      body: RefreshIndicator(
-        onRefresh: () => _reload(ref),
-        child: Builder(
-          builder: (context) {
-            final loading =
-                (gradesState.loading || ttState.loading) && matieres.isEmpty;
-            if (loading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (matieres.isEmpty &&
-                gradesState.error != null &&
-                ttState.error != null) {
-              return LoadErrorView(onRetry: () => _reload(ref));
-            }
-            if (matieres.isEmpty) {
-              return Center(
-                child: Text(
-                  isAr ? 'لا توجد مواد بعد' : 'Aucune matière pour le moment',
-                ),
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(16),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => _reload(ref),
+          child: Builder(
+            builder: (context) {
+              final loading =
+                  (gradesState.loading || ttState.loading) && matieres.isEmpty;
+              if (loading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (matieres.isEmpty &&
+                  gradesState.error != null &&
+                  ttState.error != null) {
+                return LoadErrorView(onRetry: () => _reload(ref));
+              }
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [
+                  Text(
+                    isAr ? 'نتائجي' : 'Mes notes',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isAr ? 'المعدل العام' : 'Moyenne générale',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            Text(
-                              _fmt(generalAverage),
-                              style: const TextStyle(
-                                fontSize: 30,
-                                fontWeight: FontWeight.bold,
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      isAr ? 'السداسي $semester' : 'Semestre $semester',
+                      if (profile?.groupCode != null)
+                        profile!.groupCode!.replaceAll('-', ' · '),
+                    ].join(' — '),
+                    style:
+                        const TextStyle(color: AppColors.muted, fontSize: 14),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.teal,
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.lime,
+                          offset: Offset(5, 5),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: -14,
+                            right: -14,
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: AppColors.pink,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                          ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isAr
+                                      ? 'المعدل العام'
+                                      : 'MOYENNE GÉNÉRALE',
+                                  style: const TextStyle(
+                                    color: AppColors.cream,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Text(
+                                      _fmt(generalAverage),
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 46,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Text(
+                                      '/ 20',
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: AppColors.cream,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (mention != null) ...[
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                          color: AppColors.lime, width: 1.5),
+                                    ),
+                                    child: Text(
+                                      mention,
+                                      style: const TextStyle(
+                                        color: AppColors.lime,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    isAr ? 'حسب المادة' : 'Par matière',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (matieres.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: Text(
+                          isAr
+                              ? 'لا توجد مواد بعد'
+                              : 'Aucune matière pour le moment',
+                          style: const TextStyle(color: AppColors.muted),
                         ),
                       ),
-                      Text(
-                        isAr
-                            ? '${matieres.length} مادة'
-                            : '${matieres.length} matières',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                    )
+                  else
+                    for (final m in matieres)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: borderColor),
+                          boxShadow: isDark
+                              ? null
+                              : const [
+                                  BoxShadow(
+                                    color: Color(0x0F000000),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                        ),
+                        child: InkWell(
+                          onTap: () => context.push('/matieres/${m.courseId}'),
+                          borderRadius: BorderRadius.circular(24),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        (isAr ? m.titleAr : m.titleFr)
+                                                .isNotEmpty
+                                            ? (isAr ? m.titleAr : m.titleFr)
+                                            : m.titleFr,
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        _components(m, isAr),
+                                        style: const TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  _fmt(m.average),
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: m.average == null
+                                        ? AppColors.muted
+                                        : textColor,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-                Row(
-                  children: [
-                    _filterChip(
-                      context,
-                      label: isAr ? 'الكل' : 'Toutes',
-                      selected: filter == 0,
-                      onSelected: () => ref
-                          .read(matieresFilterProvider.notifier)
-                          .state = 0,
-                    ),
-                    const SizedBox(width: 8),
-                    _filterChip(
-                      context,
-                      label: isAr ? 'مع نتائج' : 'Avec notes',
-                      selected: filter == 1,
-                      onSelected: () => ref
-                          .read(matieresFilterProvider.notifier)
-                          .state = 1,
-                    ),
-                    const SizedBox(width: 8),
-                    _filterChip(
-                      context,
-                      label: isAr ? 'بدون نتائج' : 'Sans notes',
-                      selected: filter == 2,
-                      onSelected: () => ref
-                          .read(matieresFilterProvider.notifier)
-                          .state = 2,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ...visible.map((m) => _matiereCard(context, ref, m, isAr)),
-                if (visible.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 32),
-                    child: Center(
-                      child: Text(
-                        isAr
-                            ? 'لا توجد مواد في هذا التصنيف'
-                            : 'Aucune matière dans cette catégorie',
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _filterChip(
-    BuildContext context, {
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-    );
-  }
-
-  Widget _matiereCard(
-      BuildContext context, WidgetRef ref, Matiere m, bool isAr) {
-    final title = (isAr ? m.titleAr : m.titleFr).isNotEmpty
-        ? (isAr ? m.titleAr : m.titleFr)
-        : m.titleFr;
-    final prof = (isAr ? m.professorAr : m.professorFr).isNotEmpty
-        ? (isAr ? m.professorAr : m.professorFr)
-        : m.professorFr;
-    final avg = m.average;
-    final color = _averageColor(avg);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: () => context.push('/matieres/${m.courseId}'),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    avg != null ? '${_fmt(avg)}/20' : '—',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                    ),
-                  ),
                 ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                prof.isNotEmpty ? '${m.courseCode} · $prof' : m.courseCode,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (avg ?? 0) / 20,
-                  minHeight: 8,
-                  color: color,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                m.hasGrades
-                    ? (isAr
-                        ? '${m.grades.length} نتيجة منشورة'
-                        : '${m.grades.length} note(s) publiée(s)')
-                    : (isAr
-                        ? 'لا توجد نتائج منشورة بعد'
-                        : 'Aucune note publiée pour le moment'),
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
