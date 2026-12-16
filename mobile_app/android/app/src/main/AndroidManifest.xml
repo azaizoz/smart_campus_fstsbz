@@ -5,6 +5,7 @@
 
     <application
         android:label="Mon Campus"
+        android:icon="@mipmap/ic_launcher"
         android:name="${applicationName}"
         android:usesCleartextTraffic="true">
         <activity
