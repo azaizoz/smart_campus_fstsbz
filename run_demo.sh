@@ -47,11 +47,21 @@ cleanup() {
   for pid in "${PIDS[@]:-}"; do
     [ -n "$pid" ] && kill -TERM -- "-$pid" 2>/dev/null
   done
-  sleep 2
+  # Give the emulators time to export their data on exit (up to 30s),
+  # otherwise the export is cut off and the data is lost.
+  for i in $(seq 1 30); do
+    sleep 1
+    alive=0
+    for pid in "${PIDS[@]:-}"; do
+      if [ -n "$pid" ] && kill -0 -- "-$pid" 2>/dev/null; then alive=1; fi
+    done
+    [ "$alive" = "0" ] && break
+  done
   for pid in "${PIDS[@]:-}"; do
     [ -n "$pid" ] && kill -KILL -- "-$pid" 2>/dev/null
   done
   echo "Done. (The Android emulator window is left open.)"
+  exit 0
 }
 trap cleanup EXIT INT TERM
 
@@ -92,7 +102,7 @@ echo
 
 if [ "$RUN_APP" -eq 0 ]; then
   echo "[5/5] Skipped Android app (--no-app). Press Ctrl+C to stop everything."
-  while true; do sleep 3600; done
+  while true; do sleep 3600 & wait $!; done
 fi
 
 echo "[5/5] Android app"

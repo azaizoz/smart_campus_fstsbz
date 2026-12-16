@@ -4,7 +4,7 @@
   "private": true,
   "description": "Firebase Emulator Suite config and Firestore Security Rules tests for Mon Campus",
   "scripts": {
-    "emulators": "firebase emulators:start --project mon-compus",
+    "emulators": "if [ -f ./emulator-data/firebase-export-metadata.json ]; then IMPORT_FLAG=--import=./emulator-data; fi; firebase emulators:start --project mon-compus --export-on-exit=./emulator-data $IMPORT_FLAG",
     "test:rules": "vitest run",
     "test:rules:emulated": "firebase emulators:exec --project mon-compus \"npx vitest run\""
   },
