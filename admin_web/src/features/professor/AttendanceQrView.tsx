@@ -19,6 +19,7 @@ type PresentStudent = {
   studentFullNameFr: string;
   studentFullNameAr: string;
   scannedAt: string | null;
+  status?: string;
 };
 
 export function AttendanceQrView({ sessionId, onClosed }: { sessionId: string; onClosed: () => void }) {
@@ -35,7 +36,8 @@ export function AttendanceQrView({ sessionId, onClosed }: { sessionId: string; o
 
   async function fetchPresent() {
     const data = await apiRequest<{ present: PresentStudent[] }>(`/attendance/sessions/${sessionId}`);
-    setPresent(data.present);
+    // Records now include absences too: the QR view lists presents only.
+    setPresent(data.present.filter((s) => !s.status || s.status === 'present'));
   }
 
   useEffect(() => {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Clock, MapPin } from 'lucide-react';
+import { Calendar, Clock, FileText, GraduationCap, MapPin, Users } from 'lucide-react';
 import { TimetableEntry, UserProfile } from '../../contracts/types';
 import { DAYS_LABEL, formatMinute, Locale, T } from '../../i18n/translations';
 import { apiRequest } from '../../services/apiClient';
 import { AttendanceQrView } from './AttendanceQrView';
 import { GradesSection } from './GradesSection';
 import { ProfessorExamsSection } from './ProfessorExamsSection';
+import { ClassesSection } from './ClassesSection';
 
 interface ProfessorDashboardProps {
   locale: Locale;
@@ -54,6 +55,7 @@ export function ProfessorDashboard({ locale, profile }: ProfessorDashboardProps)
   const [cancelDate, setCancelDate] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'emploi' | 'devoirs' | 'notes' | 'classes'>('emploi');
 
   async function loadCancellations() {
     const res = await apiRequest<{ cancellations: ClassCancellation[] }>('/cancellations');
@@ -149,6 +151,32 @@ export function ProfessorDashboard({ locale, profile }: ProfessorDashboardProps)
         <AttendanceQrView sessionId={activeSessionId} onClosed={() => setActiveSessionId(null)} />
       )}
 
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {(
+          [
+            { key: 'emploi', label: t.profTabEmploi, Icon: Calendar },
+            { key: 'devoirs', label: t.profTabDevoirs, Icon: FileText },
+            { key: 'notes', label: t.profTabNotes, Icon: GraduationCap },
+            { key: 'classes', label: t.profTabClasses, Icon: Users },
+          ] as const
+        ).map(({ key, label, Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium ${
+              tab === key
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'emploi' && (
       <section className="rounded-2xl bg-white border border-slate-200 p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <Calendar className="h-5 w-5 text-indigo-600" />
@@ -274,9 +302,11 @@ export function ProfessorDashboard({ locale, profile }: ProfessorDashboardProps)
           })}
         </div>
       </section>
+      )}
 
-      <ProfessorExamsSection locale={locale} />
-      <GradesSection locale={locale} entries={entries} />
+      {tab === 'devoirs' && <ProfessorExamsSection locale={locale} />}
+      {tab === 'notes' && <GradesSection locale={locale} entries={entries} />}
+      {tab === 'classes' && <ClassesSection locale={locale} />}
     </div>
   );
 }
