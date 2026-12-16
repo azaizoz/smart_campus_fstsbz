@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
 import 'clubs_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 class ClubsScreen extends ConsumerWidget {
   const ClubsScreen({super.key});
@@ -24,18 +25,8 @@ class ClubsScreen extends ConsumerWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (state.error != null && state.clubs.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => ref.read(clubsProvider.notifier).loadClubs(),
-                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
-                    ),
-                  ],
-                ),
+              return LoadErrorView(
+                onRetry: () => ref.read(clubsProvider.notifier).loadClubs(),
               );
             }
             if (state.clubs.isEmpty) {

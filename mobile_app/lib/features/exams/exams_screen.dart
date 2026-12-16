@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../auth/auth_provider.dart';
 import 'exams_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 class ExamsScreen extends ConsumerWidget {
   const ExamsScreen({super.key});
@@ -57,6 +59,17 @@ class ExamsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(isAr ? 'الامتحانات' : 'Examens'),
+        actions: [
+          if (role == 'student')
+            TextButton.icon(
+              onPressed: () => context.push('/reminders'),
+              icon: const Icon(Icons.alarm_outlined, color: Colors.white),
+              label: Text(
+                isAr ? 'تذكيراتي' : 'Mes rappels',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.read(examsProvider.notifier).loadExams(),
@@ -66,18 +79,8 @@ class ExamsScreen extends ConsumerWidget {
               return const Center(child: CircularProgressIndicator());
             }
             if (state.error != null && state.exams.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => ref.read(examsProvider.notifier).loadExams(),
-                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
-                    ),
-                  ],
-                ),
+              return LoadErrorView(
+                onRetry: () => ref.read(examsProvider.notifier).loadExams(),
               );
             }
             if (upcoming.isEmpty) {

@@ -7,6 +7,7 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_provider.dart';
 import 'timetable_provider.dart';
+import '../../core/widgets/load_error_view.dart';
 
 class TimetableScreen extends ConsumerWidget {
   const TimetableScreen({super.key});
@@ -107,18 +108,8 @@ class TimetableScreen extends ConsumerWidget {
             }
 
             if (state.error != null && state.entries.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(state.error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => ref.read(timetableProvider.notifier).loadTimetable(),
-                      child: Text(l10n.retry),
-                    ),
-                  ],
-                ),
+              return LoadErrorView(
+                onRetry: () => ref.read(timetableProvider.notifier).loadTimetable(),
               );
             }
 

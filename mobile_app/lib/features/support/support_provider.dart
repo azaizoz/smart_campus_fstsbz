@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/services/outbox.dart';
 import '../auth/auth_provider.dart';
 
 class SupportState {
@@ -36,10 +38,20 @@ class SupportNotifier extends StateNotifier<SupportState> {
     }
   }
 
+  /// Returns null on success, 'queued' when saved offline to be sent
+  /// later, or an error message on failure.
   Future<String?> createTicket(String subject, String message) async {
+    final payload = <String, dynamic>{
+      'subject': subject,
+      'message': message,
+    };
+    if (!_ref.read(connectivityProvider)) {
+      await _ref.read(outboxProvider.notifier).enqueue('ticket_create', payload);
+      return 'queued';
+    }
     try {
       final api = _ref.read(apiClientProvider);
-      await api.postJson('/support/tickets', {'subject': subject, 'message': message});
+      await api.postJson('/support/tickets', payload);
       await loadTickets();
       return null;
     } catch (err) {

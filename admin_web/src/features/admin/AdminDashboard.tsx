@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Calendar, GraduationCap, LifeBuoy, Megaphone, Plus, Trash2, Users, UtensilsCrossed } from 'lucide-react';
+import { Calendar, GraduationCap, LifeBuoy, Megaphone, Plus, Search, Trash2, Users, UtensilsCrossed } from 'lucide-react';
 import {
   Course,
   Department,
@@ -30,6 +30,8 @@ export function AdminDashboard({ locale }: AdminDashboardProps) {
   const t = T[locale];
   const [tab, setTab] = useState<'users' | 'timetable' | 'ftouri' | 'announcements' | 'support' | 'clubs' | 'exams'>('users');
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | UserRole>('all');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -112,6 +114,22 @@ export function AdminDashboard({ locale }: AdminDashboardProps) {
   // Professors of the selected course's department (its specialty),
   // always including the course's own professor.
   const selectedCourse = courses.find((c) => c.id === courseId);
+  const normalizeSearch = (value: string) =>
+    value
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  const userQuery = normalizeSearch(userSearch);
+  const visibleUsers = users.filter(
+    (u) =>
+      (userRoleFilter === 'all' || u.role === userRoleFilter) &&
+      (userQuery.length === 0 ||
+        [u.fullNameFr, u.fullNameAr, u.email, u.studentCode ?? '', u.groupId ?? ''].some(
+          (field) => normalizeSearch(field).includes(userQuery),
+        )),
+  );
+
   const slotProfessors = users.filter(
     (u) =>
       u.role === 'professor' &&
@@ -391,6 +409,43 @@ export function AdminDashboard({ locale }: AdminDashboardProps) {
           </form>
 
           <div className="lg:col-span-2 rounded-2xl bg-white border border-slate-200 p-5 shadow-sm overflow-x-auto">
+            <div className="mb-4 flex flex-wrap gap-2">
+              {(
+                [
+                  { value: 'all', label: locale === 'ar' ? 'الكل' : 'Tous', count: users.length },
+                  { value: 'student', label: t.roleStudent, count: users.filter((u) => u.role === 'student').length },
+                  { value: 'professor', label: t.roleProfessor, count: users.filter((u) => u.role === 'professor').length },
+                  { value: 'admin', label: t.roleAdmin, count: users.filter((u) => u.role === 'admin').length },
+                ] as const
+              ).map(({ value, label, count }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setUserRoleFilter(value)}
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                    userRoleFilter === value
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+            </div>
+            <div className="relative mb-4">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={userSearch}
+                onChange={(event) => setUserSearch(event.target.value)}
+                placeholder={
+                  locale === 'ar'
+                    ? 'ابحث بالاسم أو رقم التسجيل (matricule)…'
+                    : 'Rechercher par nom ou matricule…'
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white py-2 ps-9 pe-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              />
+            </div>
             <table className="w-full text-sm text-start">
               <thead className="border-b border-slate-200 text-xs text-slate-500 uppercase">
                 <tr>
@@ -402,40 +457,53 @@ export function AdminDashboard({ locale }: AdminDashboardProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.uid}>
-                    <td className="py-2.5 px-2">
-                      <div className="font-medium text-slate-900">
-                        {locale === 'ar' ? u.fullNameAr : u.fullNameFr}
-                      </div>
-                      <div className="text-xs text-slate-500" dir="ltr">
-                        {u.email}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2 capitalize">{u.role}</td>
-                    <td className="py-2.5 px-2">{u.groupId ?? '—'}</td>
-                    <td className="py-2.5 px-2">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                          u.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {u.isActive ? t.active : t.disabled}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-2 text-end">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUserStatus(u)}
-                        className="rounded-md border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
-                      >
-                        {t.toggleStatus}
-                      </button>
+                {visibleUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 px-2 text-center text-slate-400">
+                      {locale === 'ar' ? 'لا توجد نتائج' : 'Aucun résultat'}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  visibleUsers.map((u) => (
+                    <tr key={u.uid}>
+                      <td className="py-2.5 px-2">
+                        <div className="font-medium text-slate-900">
+                          {locale === 'ar' ? u.fullNameAr : u.fullNameFr}
+                        </div>
+                        <div className="text-xs text-slate-500" dir="ltr">
+                          {u.email}
+                        </div>
+                        {u.studentCode && (
+                          <div className="text-xs text-slate-400" dir="ltr">
+                            {u.studentCode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 capitalize">{u.role}</td>
+                      <td className="py-2.5 px-2">{u.groupId ?? '—'}</td>
+                      <td className="py-2.5 px-2">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                            u.isActive
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {u.isActive ? t.active : t.disabled}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-2 text-end">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUserStatus(u)}
+                          className="rounded-md border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-50"
+                        >
+                          {t.toggleStatus}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

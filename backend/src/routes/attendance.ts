@@ -27,6 +27,11 @@ import {
  *   GET  /api/attendance/sessions/:id/qr
  *   POST /api/attendance/scan
  *   POST /api/attendance/sessions/:id/close
+ *   GET  /api/attendance/classes        (professor classes + rates)
+ *   GET  /api/attendance/sheet          (roster + states per session)
+ *   PUT  /api/attendance/mark           (manual present/absent)
+ *   POST /api/attendance/sheet/validate (manual sheet, records absents)
+ *   POST /api/attendance/sheet/mark-all (whole roster present, one batch)
  *
  * Storage (collections already reserved in `firebase/firestore.rules` and
  * `firebase/firestore.indexes.json` — no rules change was needed):
@@ -103,8 +108,11 @@ function publicSession(id: string, data: FirestoreData): Record<string, unknown>
     endMinute: data.endMinute,
     status: data.status,
     presentCount: data.presentCount ?? 0,
+    absentCount: data.absentCount ?? 0,
+    source: data.source ?? 'qr',
     startedAt: toIso(data.startedAt),
     closedAt: toIso(data.closedAt),
+    validatedAt: toIso(data.validatedAt),
   };
 }
 
@@ -118,6 +126,7 @@ function publicRecord(data: FirestoreData): Record<string, unknown> {
     scannedAt: toIso(data.scannedAt),
     scannedAtMs: data.scannedAtMs,
     status: data.status,
+    markedBy: data.markedBy ?? 'qr',
   };
 }
 
@@ -136,6 +145,283 @@ function assertSessionOwner(session: FirestoreData, req: import('express').Reque
   if (actor.role === 'professor' && session.professorId === actor.uid) return true;
   res.status(403).json({ error: 'FORBIDDEN', message: 'You do not own this attendance session.' });
   return false;
+}
+
+// --- Classes & presence sheets (professor) ---
+// A class is a (group x course) the professor teaches, derived from his
+// timetable entries. A sheet is one session occurrence
+// (timetableEntryId + sessionDate): the group roster joined with the
+// attendance records. Absences are recorded in the DB when the session is
+// closed (QR) or validated manually; a session that never happened (or was
+// cancelled) fabricates no absences.
+
+interface RosterStudent {
+  uid: string;
+  studentCode: string | null;
+  fullNameFr: string;
+  fullNameAr: string;
+  groupId: string;
+}
+
+function millis(value: unknown): number {
+  if (value == null) return 0;
+  if (typeof value === 'number') return value;
+  const v = value as { toMillis?: unknown; toDate?: unknown };
+  if (typeof v.toMillis === 'function') return (v.toMillis as () => number)();
+  if (typeof v.toDate === 'function') return (v.toDate as () => Date)().getTime();
+  return 0;
+}
+
+async function loadRoster(groupId: string): Promise<RosterStudent[]> {
+  const snap = await adminDb.collection('users').where('role', '==', 'student').get();
+  return snap.docs
+    .map((d) => ({ uid: d.id, ...(d.data() as FirestoreData) }) as FirestoreData & { uid: string })
+    .filter((u) => u.isActive === true && u.groupId === groupId)
+    .map((u) => ({
+      uid: u.uid as string,
+      studentCode: (u.studentCode as string | null) ?? null,
+      fullNameFr: u.fullNameFr as string,
+      fullNameAr: u.fullNameAr as string,
+      groupId: u.groupId as string,
+    }))
+    .sort((a, b) => String(a.fullNameFr).localeCompare(String(b.fullNameFr)));
+}
+
+async function loadOccurrenceSessions(timetableEntryId: string, sessionDate: string) {
+  const snap = await adminDb
+    .collection('attendance_sessions')
+    .where('timetableEntryId', '==', timetableEntryId)
+    .get();
+  return snap.docs
+    .filter((d) => d.data().sessionDate === sessionDate)
+    .sort((a, b) => millis(b.data().createdAt) - millis(a.data().createdAt));
+}
+
+async function loadOccurrenceRecords(sessionIds: string[]): Promise<FirestoreData[]> {
+  if (sessionIds.length === 0) return [];
+  const snap = await adminDb
+    .collection('attendance_records')
+    .where('sessionId', 'in', sessionIds.slice(0, 30))
+    .get();
+  return snap.docs.map((d) => d.data());
+}
+
+function latestRecordByStudent(records: FirestoreData[]): Map<string, FirestoreData> {
+  const byStudent = new Map<string, FirestoreData>();
+  for (const record of records) {
+    const existing = byStudent.get(record.studentId);
+    const recordMs = record.markedAtMs ?? record.scannedAtMs ?? millis(record.markedAt);
+    const existingMs = existing
+      ? (existing.markedAtMs ?? existing.scannedAtMs ?? millis(existing.markedAt))
+      : -1;
+    if (!existing || recordMs >= existingMs) byStudent.set(record.studentId, record);
+  }
+  return byStudent;
+}
+
+async function loadOwnedEntry(
+  entryId: string,
+  req: import('express').Request,
+  res: import('express').Response,
+): Promise<FirestoreData | null> {
+  const snap = await adminDb.collection('timetable_entries').doc(entryId).get();
+  if (!snap.exists) {
+    res.status(404).json({ error: 'NOT_FOUND', message: 'Timetable entry not found.' });
+    return null;
+  }
+  const entry = snap.data()!;
+  const actor = req.actor!;
+  if (actor.role !== 'admin' && entry.professorId !== actor.uid) {
+    res.status(403).json({ error: 'FORBIDDEN', message: 'Only the course professor can access this sheet.' });
+    return null;
+  }
+  return entry;
+}
+
+async function isCancelled(entryId: string, sessionDate: string): Promise<boolean> {
+  const snap = await adminDb
+    .collection('class_cancellations')
+    .doc(`${entryId}_${sessionDate}`)
+    .get();
+  return snap.exists && snap.data()?.isActive === true;
+}
+
+async function buildSheet(entryId: string, entry: FirestoreData, sessionDate: string) {
+  const [roster, sessions, cancelled, professorRecordsSnap] = await Promise.all([
+    loadRoster(entry.groupId),
+    loadOccurrenceSessions(entryId, sessionDate),
+    isCancelled(entryId, sessionDate),
+    adminDb.collection('attendance_records').where('professorId', '==', entry.professorId).get(),
+  ]);
+  const records = await loadOccurrenceRecords(sessions.map((d) => d.id));
+  const latest = latestRecordByStudent(records);
+
+  const absenceTotals = new Map<string, number>();
+  for (const doc of professorRecordsSnap.docs) {
+    const r = doc.data();
+    if (r.courseId === entry.courseId && r.groupId === entry.groupId && r.status === 'absent') {
+      absenceTotals.set(r.studentId, (absenceTotals.get(r.studentId) ?? 0) + 1);
+    }
+  }
+
+  const students = roster.map((student) => {
+    const record = latest.get(student.uid);
+    return {
+      uid: student.uid,
+      studentCode: student.studentCode,
+      fullNameFr: student.fullNameFr,
+      fullNameAr: student.fullNameAr,
+      status: record ? (record.status as string) : 'unmarked',
+      source: record ? ((record.markedBy as string) ?? 'qr') : null,
+      scannedAt: record ? toIso(record.scannedAt) : null,
+      absenceTotal: absenceTotals.get(student.uid) ?? 0,
+    };
+  });
+  const latestSession = sessions[0];
+  return {
+    timetableEntryId: entryId,
+    sessionDate,
+    courseId: entry.courseId,
+    courseCode: entry.courseCode,
+    courseTitleFr: entry.courseTitleFr,
+    courseTitleAr: entry.courseTitleAr,
+    groupId: entry.groupId,
+    roomLabel: entry.roomLabel,
+    sessionType: entry.sessionType,
+    dayOfWeek: entry.dayOfWeek,
+    startMinute: entry.startMinute,
+    endMinute: entry.endMinute,
+    cancelled,
+    session: latestSession ? publicSession(latestSession.id, latestSession.data()) : null,
+    summary: {
+      present: students.filter((s) => s.status === 'present').length,
+      absent: students.filter((s) => s.status === 'absent').length,
+      unmarked: students.filter((s) => s.status === 'unmarked').length,
+      total: students.length,
+    },
+    students,
+  };
+}
+
+// Writes an `absent` record for every roster student with no present record
+// in this occurrence. Returns the total absent count for the occurrence.
+async function recordAbsences(sessionId: string, session: FirestoreData): Promise<number> {
+  const roster = await loadRoster(session.groupId);
+  const sessions = await loadOccurrenceSessions(session.timetableEntryId, session.sessionDate);
+  const records = await loadOccurrenceRecords(sessions.map((d) => d.id));
+  const latest = latestRecordByStudent(records);
+  const nowMs = Date.now();
+  const batch = adminDb.batch();
+  let absentCount = 0;
+  for (const student of roster) {
+    const record = latest.get(student.uid);
+    if (record?.status === 'present') continue;
+    absentCount += 1;
+    if (record?.status === 'absent') continue;
+    const ref = adminDb.collection('attendance_records').doc(`${sessionId}_${student.uid}`);
+    batch.set(ref, {
+      sessionId,
+      timetableEntryId: session.timetableEntryId,
+      studentId: student.uid,
+      studentCode: student.studentCode,
+      studentFullNameFr: student.fullNameFr,
+      studentFullNameAr: student.fullNameAr,
+      professorId: session.professorId,
+      courseId: session.courseId,
+      courseCode: session.courseCode,
+      groupId: session.groupId,
+      sessionDate: session.sessionDate,
+      windowIndex: null,
+      scannedAt: null,
+      scannedAtMs: null,
+      status: 'absent',
+      markedBy: session.source === 'manual' ? 'manual' : 'qr',
+      markedAt: FieldValue.serverTimestamp(),
+      markedAtMs: nowMs,
+      markedByUid: session.professorId,
+    });
+  }
+  await batch.commit();
+  return absentCount;
+}
+
+async function refreshSessionCounts(sessionId: string): Promise<{ present: number; absent: number }> {
+  const snap = await adminDb
+    .collection('attendance_records')
+    .where('sessionId', '==', sessionId)
+    .get();
+  let present = 0;
+  let absent = 0;
+  for (const doc of snap.docs) {
+    if (doc.data().status === 'present') present += 1;
+    else if (doc.data().status === 'absent') absent += 1;
+  }
+  await adminDb.collection('attendance_sessions').doc(sessionId).update({
+    presentCount: present,
+    absentCount: absent,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return { present, absent };
+}
+
+// Returns the latest session for the occurrence, creating a manual one when
+// the professor marks/validates a sheet without ever opening the QR.
+async function ensureSession(entryId: string, entry: FirestoreData, sessionDate: string) {
+  const sessions = await loadOccurrenceSessions(entryId, sessionDate);
+  if (sessions.length > 0) {
+    return { id: sessions[0].id, data: sessions[0].data() as FirestoreData, created: false };
+  }
+  const ref = adminDb.collection('attendance_sessions').doc();
+  const payload: FirestoreData = {
+    timetableEntryId: entryId,
+    courseId: entry.courseId,
+    courseCode: entry.courseCode,
+    courseTitleFr: entry.courseTitleFr,
+    courseTitleAr: entry.courseTitleAr,
+    professorId: entry.professorId,
+    professorNameFr: entry.professorNameFr,
+    professorNameAr: entry.professorNameAr,
+    groupId: entry.groupId,
+    roomLabel: entry.roomLabel,
+    sessionType: entry.sessionType,
+    semester: entry.semester,
+    sessionDate,
+    dayOfWeek: entry.dayOfWeek,
+    startMinute: entry.startMinute,
+    endMinute: entry.endMinute,
+    status: 'closed',
+    source: 'manual',
+    presentCount: 0,
+    absentCount: 0,
+    startedAt: FieldValue.serverTimestamp(),
+    closedAt: FieldValue.serverTimestamp(),
+    validatedAt: null,
+    validatedBy: null,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  await ref.set(payload);
+  return { id: ref.id, data: payload, created: true };
+}
+
+function tunisNowParts(): { date: string; isoDay: number; minutes: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: CAMPUS_TIMEZONE,
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const weekday = parts.find((p) => p.type === 'weekday')?.value ?? 'Mon';
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  const isoDays: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  return { date: todayInTunis(), isoDay: isoDays[weekday] ?? 1, minutes: hour * 60 + minute };
+}
+
+function addDays(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 // --- Open a session for a timetable entry (professor) ---
@@ -217,7 +503,11 @@ attendanceRouter.post('/attendance/sessions', requireRole('professor'), async (r
       startMinute: entry.startMinute,
       endMinute: entry.endMinute,
       status: 'open',
+      source: 'qr',
       presentCount: 0,
+      absentCount: 0,
+      validatedAt: null,
+      validatedBy: null,
       startedAt: FieldValue.serverTimestamp(),
       closedAt: null,
       createdAt: FieldValue.serverTimestamp(),
@@ -505,6 +795,7 @@ attendanceRouter.post('/attendance/scan', requireRole('student'), async (req, re
       if (existing.exists) return 'deja' as const;
       tx.set(recordRef, {
         sessionId,
+        timetableEntryId: session!.timetableEntryId,
         studentId: actor.uid,
         studentCode: actor.studentCode,
         studentFullNameFr: actor.fullNameFr,
@@ -518,6 +809,10 @@ attendanceRouter.post('/attendance/scan', requireRole('student'), async (req, re
         scannedAt: FieldValue.serverTimestamp(),
         scannedAtMs: nowMs,
         status: 'present',
+        markedBy: 'qr',
+        markedAt: FieldValue.serverTimestamp(),
+        markedAtMs: nowMs,
+        markedByUid: actor.uid,
       });
       tx.update(sessionRef, {
         presentCount: FieldValue.increment(1),
@@ -572,17 +867,393 @@ attendanceRouter.post('/attendance/sessions/:id/close', requireRole('professor',
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    // The session happened: record absences for roster students who
+    // never scanned, so presences AND absences live in the DB.
+    const absentCount = await recordAbsences(sessionId, session);
+    await refreshSessionCounts(sessionId);
+
     await writeAuditLog({
       action: 'ATTENDANCE_SESSION_CLOSED',
       actorId: req.actor!.uid,
       actorRole: req.actor!.role,
       targetCollection: 'attendance_sessions',
       targetId: sessionId,
-      summary: `Closed attendance for ${session.courseCode} on ${session.sessionDate}`,
+      summary: `Closed attendance for ${session.courseCode} on ${session.sessionDate} (${absentCount} absent)`,
     });
 
     const updated = await sessionRef.get();
     res.json({ session: publicSession(sessionId, updated.data()!) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Professor classes: group x course, effectif, next session, rate ---
+
+attendanceRouter.get('/attendance/classes', requireRole('professor'), async (req, res, next) => {
+  try {
+    const actor = req.actor!;
+    const [entriesSnap, groupsSnap, studentsSnap, sessionsSnap, recordsSnap] = await Promise.all([
+      adminDb.collection('timetable_entries').where('isActive', '==', true).get(),
+      adminDb.collection('groups').where('isActive', '==', true).get(),
+      adminDb.collection('users').where('role', '==', 'student').get(),
+      adminDb.collection('attendance_sessions').where('professorId', '==', actor.uid).get(),
+      adminDb.collection('attendance_records').where('professorId', '==', actor.uid).get(),
+    ]);
+
+    const groupLabels = new Map<string, FirestoreData>();
+    for (const doc of groupsSnap.docs) groupLabels.set(doc.id, doc.data());
+
+    const studentCounts = new Map<string, number>();
+    for (const doc of studentsSnap.docs) {
+      const u = doc.data();
+      if (u.isActive === true && u.groupId) {
+        studentCounts.set(u.groupId, (studentCounts.get(u.groupId) ?? 0) + 1);
+      }
+    }
+
+    // Presence rate only counts closed/validated sessions: absences exist
+    // in the DB only once a session is closed, so open-session scans must
+    // not inflate the rate before the absences are recorded.
+    const closedSessionIds = new Set<string>();
+    for (const doc of sessionsSnap.docs) {
+      if (doc.data().status === 'closed') closedSessionIds.add(doc.id);
+    }
+    const rateCounts = new Map<string, { present: number; absent: number }>();
+    for (const doc of recordsSnap.docs) {
+      const r = doc.data();
+      if (!closedSessionIds.has(r.sessionId)) continue;
+      const key = `${r.groupId}_${r.courseId}`;
+      const counts = rateCounts.get(key) ?? { present: 0, absent: 0 };
+      if (r.status === 'present') counts.present += 1;
+      else if (r.status === 'absent') counts.absent += 1;
+      rateCounts.set(key, counts);
+    }
+
+    interface ClassEntry {
+      timetableEntryId: string;
+      dayOfWeek: number;
+      startMinute: number;
+      endMinute: number;
+      roomLabel: string;
+      sessionType: string;
+    }
+    interface ProfessorClass {
+      groupId: string;
+      groupCode: string;
+      groupNameFr: string;
+      groupNameAr: string;
+      courseId: string;
+      courseCode: string;
+      courseTitleFr: string;
+      courseTitleAr: string;
+      studentCount: number;
+      presenceRate: number | null;
+      entries: ClassEntry[];
+      nextSession: (ClassEntry & { date: string }) | null;
+    }
+
+    const now = tunisNowParts();
+    const classes = new Map<string, ProfessorClass>();
+    for (const doc of entriesSnap.docs) {
+      const entry = doc.data();
+      if (entry.professorId !== actor.uid) continue;
+      const key = `${entry.groupId}_${entry.courseId}`;
+      let cls = classes.get(key);
+      if (!cls) {
+        const group = groupLabels.get(entry.groupId);
+        cls = {
+          groupId: entry.groupId,
+          groupCode: group?.code ?? entry.groupId,
+          groupNameFr: group?.nameFr ?? entry.groupId,
+          groupNameAr: group?.nameAr ?? entry.groupId,
+          courseId: entry.courseId,
+          courseCode: entry.courseCode,
+          courseTitleFr: entry.courseTitleFr,
+          courseTitleAr: entry.courseTitleAr,
+          studentCount: studentCounts.get(entry.groupId) ?? 0,
+          presenceRate: null,
+          entries: [],
+          nextSession: null,
+        };
+        classes.set(key, cls);
+      }
+      const classEntry: ClassEntry = {
+        timetableEntryId: doc.id,
+        dayOfWeek: entry.dayOfWeek,
+        startMinute: entry.startMinute,
+        endMinute: entry.endMinute,
+        roomLabel: entry.roomLabel,
+        sessionType: entry.sessionType,
+      };
+      cls.entries.push(classEntry);
+      let delta = (entry.dayOfWeek - now.isoDay + 7) % 7;
+      if (delta === 0 && entry.endMinute <= now.minutes) delta = 7;
+      const candidate = { ...classEntry, date: addDays(now.date, delta) };
+      if (
+        !cls.nextSession ||
+        candidate.date < cls.nextSession.date ||
+        (candidate.date === cls.nextSession.date && candidate.startMinute < cls.nextSession.startMinute)
+      ) {
+        cls.nextSession = candidate;
+      }
+    }
+
+    const result = [...classes.values()]
+      .map((cls) => {
+        const counts = rateCounts.get(`${cls.groupId}_${cls.courseId}`);
+        const total = counts ? counts.present + counts.absent : 0;
+        return {
+          ...cls,
+          entries: cls.entries.sort(
+            (a, b) => a.dayOfWeek - b.dayOfWeek || a.startMinute - b.startMinute,
+          ),
+          presenceRate: total > 0 ? Math.round((counts!.present / total) * 100) : null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          String(a.groupCode).localeCompare(String(b.groupCode)) ||
+          String(a.courseCode).localeCompare(String(b.courseCode)),
+      );
+
+    res.json({ classes: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Presence sheet for one session occurrence (professor owner / admin) ---
+
+const SheetQuerySchema = z.object({
+  timetableEntryId: z.string().trim().min(1),
+  date: SessionDateSchema,
+});
+
+attendanceRouter.get('/attendance/sheet', requireRole('professor', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = SheetQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const entry = await loadOwnedEntry(parsed.data.timetableEntryId, req, res);
+    if (!entry) return;
+    const sessionDate = parsed.data.date ?? todayInTunis();
+    res.json({ sheet: await buildSheet(parsed.data.timetableEntryId, entry, sessionDate) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Manual mark: present / absent / unmarked (professor owner / admin) ---
+
+const MarkSchema = z.object({
+  timetableEntryId: z.string().trim().min(1),
+  sessionDate: SessionDateSchema,
+  studentId: z.string().trim().min(1),
+  status: z.enum(['present', 'absent', 'unmarked']),
+});
+
+attendanceRouter.put('/attendance/mark', requireRole('professor', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = MarkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const actor = req.actor!;
+    const entryId = parsed.data.timetableEntryId;
+    const entry = await loadOwnedEntry(entryId, req, res);
+    if (!entry) return;
+    const sessionDate = parsed.data.sessionDate ?? todayInTunis();
+    if (await isCancelled(entryId, sessionDate)) {
+      res.status(409).json({ error: 'CLASS_CANCELLED', message: 'This class is cancelled on this date.' });
+      return;
+    }
+    const roster = await loadRoster(entry.groupId);
+    const student = roster.find((s) => s.uid === parsed.data.studentId);
+    if (!student) {
+      res.status(400).json({ error: 'NOT_IN_CLASS', message: 'Student is not in this class group.' });
+      return;
+    }
+
+    const session = await ensureSession(entryId, entry, sessionDate);
+    const recordRef = adminDb.collection('attendance_records').doc(`${session.id}_${student.uid}`);
+    if (parsed.data.status === 'unmarked') {
+      // Remove the student's record from every session of this occurrence
+      // (QR may have been reopened), not just the latest one.
+      const sessions = await loadOccurrenceSessions(entryId, sessionDate);
+      const batch = adminDb.batch();
+      for (const s of sessions) {
+        batch.delete(adminDb.collection('attendance_records').doc(`${s.id}_${student.uid}`));
+      }
+      await batch.commit();
+      for (const s of sessions) await refreshSessionCounts(s.id);
+    } else {
+      const nowMs = Date.now();
+      await recordRef.set({
+        sessionId: session.id,
+        timetableEntryId: entryId,
+        studentId: student.uid,
+        studentCode: student.studentCode,
+        studentFullNameFr: student.fullNameFr,
+        studentFullNameAr: student.fullNameAr,
+        professorId: entry.professorId,
+        courseId: entry.courseId,
+        courseCode: entry.courseCode,
+        groupId: entry.groupId,
+        sessionDate,
+        windowIndex: null,
+        scannedAt: null,
+        scannedAtMs: null,
+        status: parsed.data.status,
+        markedBy: 'manual',
+        markedAt: FieldValue.serverTimestamp(),
+        markedAtMs: nowMs,
+        markedByUid: actor.uid,
+      });
+      await refreshSessionCounts(session.id);
+    }
+
+    await writeAuditLog({
+      action: 'ATTENDANCE_MANUAL_MARK',
+      actorId: actor.uid,
+      actorRole: actor.role,
+      targetCollection: 'attendance_records',
+      targetId: recordRef.id,
+      summary: `Marked ${parsed.data.status} for ${entry.courseCode} on ${sessionDate}`,
+    });
+
+    res.json({ sheet: await buildSheet(entryId, entry, sessionDate) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Validate a sheet: record absences without (or after) QR ---
+
+const ValidateSheetSchema = z.object({
+  timetableEntryId: z.string().trim().min(1),
+  sessionDate: SessionDateSchema,
+});
+
+attendanceRouter.post('/attendance/sheet/validate', requireRole('professor', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = ValidateSheetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const actor = req.actor!;
+    const entryId = parsed.data.timetableEntryId;
+    const entry = await loadOwnedEntry(entryId, req, res);
+    if (!entry) return;
+    const sessionDate = parsed.data.sessionDate ?? todayInTunis();
+    if (await isCancelled(entryId, sessionDate)) {
+      res.status(409).json({ error: 'CLASS_CANCELLED', message: 'This class is cancelled on this date.' });
+      return;
+    }
+
+    const session = await ensureSession(entryId, entry, sessionDate);
+    const absentCount = await recordAbsences(session.id, session.data);
+    await adminDb.collection('attendance_sessions').doc(session.id).update({
+      status: 'closed',
+      validatedAt: FieldValue.serverTimestamp(),
+      validatedBy: actor.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    await refreshSessionCounts(session.id);
+
+    await writeAuditLog({
+      action: 'ATTENDANCE_SHEET_VALIDATED',
+      actorId: actor.uid,
+      actorRole: actor.role,
+      targetCollection: 'attendance_sessions',
+      targetId: session.id,
+      summary: `Validated sheet for ${entry.courseCode} on ${sessionDate} (${absentCount} absent)`,
+    });
+
+    res.json({ sheet: await buildSheet(entryId, entry, sessionDate) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Mark whole roster present in one batch (professor owner / admin) ---
+// Students who already scanned keep their QR record (source preserved);
+// everyone else gets a manual present record the professor can then toggle.
+
+const MarkAllSchema = z.object({
+  timetableEntryId: z.string().trim().min(1),
+  sessionDate: SessionDateSchema,
+});
+
+attendanceRouter.post('/attendance/sheet/mark-all', requireRole('professor', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = MarkAllSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      return;
+    }
+    const actor = req.actor!;
+    const entryId = parsed.data.timetableEntryId;
+    const entry = await loadOwnedEntry(entryId, req, res);
+    if (!entry) return;
+    const sessionDate = parsed.data.sessionDate ?? todayInTunis();
+    if (await isCancelled(entryId, sessionDate)) {
+      res.status(409).json({ error: 'CLASS_CANCELLED', message: 'This class is cancelled on this date.' });
+      return;
+    }
+
+    const roster = await loadRoster(entry.groupId);
+    const session = await ensureSession(entryId, entry, sessionDate);
+    const sessions = await loadOccurrenceSessions(entryId, sessionDate);
+    const records = await loadOccurrenceRecords(sessions.map((d) => d.id));
+    const latest = latestRecordByStudent(records);
+
+    const nowMs = Date.now();
+    const batch = adminDb.batch();
+    let marked = 0;
+    for (const student of roster) {
+      if (latest.get(student.uid)?.status === 'present') continue;
+      marked += 1;
+      const ref = adminDb.collection('attendance_records').doc(`${session.id}_${student.uid}`);
+      batch.set(ref, {
+        sessionId: session.id,
+        timetableEntryId: entryId,
+        studentId: student.uid,
+        studentCode: student.studentCode,
+        studentFullNameFr: student.fullNameFr,
+        studentFullNameAr: student.fullNameAr,
+        professorId: entry.professorId,
+        courseId: entry.courseId,
+        courseCode: entry.courseCode,
+        groupId: entry.groupId,
+        sessionDate,
+        windowIndex: null,
+        scannedAt: null,
+        scannedAtMs: null,
+        status: 'present',
+        markedBy: 'manual',
+        markedAt: FieldValue.serverTimestamp(),
+        markedAtMs: nowMs,
+        markedByUid: actor.uid,
+      });
+    }
+    await batch.commit();
+    await refreshSessionCounts(session.id);
+
+    await writeAuditLog({
+      action: 'ATTENDANCE_MARK_ALL_PRESENT',
+      actorId: actor.uid,
+      actorRole: actor.role,
+      targetCollection: 'attendance_sessions',
+      targetId: session.id,
+      summary: `Marked all present (${marked}) for ${entry.courseCode} on ${sessionDate}`,
+    });
+
+    res.json({ sheet: await buildSheet(entryId, entry, sessionDate) });
   } catch (err) {
     next(err);
   }

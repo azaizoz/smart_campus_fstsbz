@@ -206,6 +206,23 @@ class Grade {
       published: json['published'] as bool? ?? false,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'courseId': courseId,
+        'courseCode': courseCode,
+        'courseTitleFr': courseTitleFr,
+        'courseTitleAr': courseTitleAr,
+        'studentId': studentId,
+        'studentFullNameFr': studentFullNameFr,
+        'groupId': groupId,
+        'semester': semester,
+        'tp': tp,
+        'ds': ds,
+        'examen': examen,
+        'average': average,
+        'published': published,
+      };
 }
 
 class FtouriTransaction {
@@ -285,6 +302,19 @@ class Announcement {
       createdAt: json['createdAt'] as String?,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'titleFr': titleFr,
+        'titleAr': titleAr,
+        'bodyFr': bodyFr,
+        'bodyAr': bodyAr,
+        'targetScope': targetScope,
+        'targetIds': targetIds,
+        'published': published,
+        'createdByName': createdByName,
+        'createdAt': createdAt,
+      };
 }
 
 class Reminder {
@@ -446,12 +476,14 @@ class PresentStudent {
   final String? studentCode;
   final String studentFullNameFr;
   final int scannedAtMs;
+  final String status;
 
   const PresentStudent({
     required this.studentId,
     required this.studentCode,
     required this.studentFullNameFr,
     required this.scannedAtMs,
+    this.status = 'present',
   });
 
   factory PresentStudent.fromJson(Map<String, dynamic> json) {
@@ -460,6 +492,7 @@ class PresentStudent {
       studentCode: json['studentCode'] as String?,
       studentFullNameFr: json['studentFullNameFr'] as String? ?? '',
       scannedAtMs: (json['scannedAtMs'] as num?)?.toInt() ?? 0,
+      status: json['status'] as String? ?? 'present',
     );
   }
 }
@@ -653,6 +686,28 @@ class Exam {
       isActive: json['isActive'] as bool? ?? true,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'courseId': courseId,
+        'courseCode': courseCode,
+        'courseTitleFr': courseTitleFr,
+        'courseTitleAr': courseTitleAr,
+        'professorId': professorId,
+        'professorNameFr': professorNameFr,
+        'professorNameAr': professorNameAr,
+        'groupId': groupId,
+        'date': date,
+        'dayOfWeek': dayOfWeek,
+        'start': start,
+        'end': end,
+        'startMinute': startMinute,
+        'endMinute': endMinute,
+        'roomLabel': roomLabel,
+        'createdBy': createdBy,
+        'createdAt': createdAt,
+        'isActive': isActive,
+      };
 }
 
 class Club {
@@ -700,6 +755,21 @@ class Club {
       updatedAt: json['updatedAt']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nameFr': nameFr,
+        'nameAr': nameAr,
+        'descriptionFr': descriptionFr,
+        'descriptionAr': descriptionAr,
+        'category': category,
+        'memberCount': memberCount,
+        'isMember': isMember,
+        'isActive': isActive,
+        'createdByUid': createdByUid,
+        'createdAt': createdAt,
+        'updatedAt': updatedAt,
+      };
 
   Club copyWith({int? memberCount, bool? isMember}) {
     return Club(

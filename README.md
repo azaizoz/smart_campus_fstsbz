@@ -22,7 +22,7 @@ Built for the **IZ Academy hackathon (5–6 December 2026)**.
 
 ### Android app (APK)
 
-1. **Get the APK** — download `app-release.apk` from the [latest release](https://github.com/azaizoz/smart_compus/releases), or [build it yourself](#build-the-apk).
+1. **Get the APK** — download `mon-campus-v1.1.1.apk` from the [latest release](https://github.com/azaizoz/smart_campus_fstsbz/releases/latest), or [build it yourself](#build-the-apk).
 2. **Uninstall any older Mon Campus build first.** Android refuses to install the APK over an older build signed with a different key ("the package is in conflict with a package already present").
 3. Install the APK (allow "Install unknown apps" for your browser or file manager when asked).
 4. Log in with a demo account below.
@@ -43,7 +43,7 @@ Password for every demo account: `DemoPassword2026!`
 
 > Demo accounts use `@moncampus.local` addresses. They have no real mailbox, so password-reset emails cannot reach them. All demo data is fictional.
 
-**First things to try** (as `student.si1g1@moncampus.local`): the SI1-Gr1 timetable, **Salle libre** (free rooms), **Rappel examen** (exams + countdown), **Clubs**, and the chatbot (floating button).
+**First things to try** (as `student.si1g1@moncampus.local`): the SI1-Gr1 timetable, **Salle libre** (free rooms), **Rappel examen** (exams + countdown), **Mes matières**, **Clubs**, and the **Assistant IA**.
 
 ## Features
 
@@ -59,19 +59,24 @@ Password for every demo account: `DemoPassword2026!`
 - **Notifications** — push notifications + in-app inbox (cancellations, new sessions, grades, exams).
 - **Clubs** — browse faculty clubs and join / leave.
 - **Announcements, reminders, support** — targeted announcements, personal reminders, help tickets answered by the admin.
-- **Chatbot** — answers timetable, grades and Ftouri questions (local intents + Gemini fallback).
+- **Mes matières** — every subject with its TP/DS/Examen average and the formula breakdown.
+- **Offline mode** — timetable, grades, announcements and exams stay readable without a connection; actions made offline are queued and synced when the connection returns.
+- **Plus & settings** — profile, notifications, exams, Ftouri, clubs, support, language (FR/AR) and light/dark/system theme.
+- **Assistant IA** — answers timetable, grades and Ftouri questions (local intents + Gemini fallback).
 - **Forgot password** — reset link sent by email.
 
 ### Professors — mobile app + dashboard
 
+- Dashboard organised in tabs — **Emploi / Devoirs (DS & exams) / Notes / Classes**.
 - Timetable of their own courses, with a QR code generator per session.
+- **Classes & presence** — per class (group × subject) and per session, a presence sheet auto-filled from QR scans, with manual present/absent correction, mark-all-present, validation, and per-student absence counters; presences and absences are recorded in the database when the session happens.
 - Cancel / restore a session (students are notified automatically).
 - Enter and publish grades; see the list of upcoming DS exams above the grades.
 - Browse clubs, read announcements, receive notifications.
 
 ### Administration — dashboard
 
-- Manage users, departments, groups, courses and timetable slots (with a free-room picker).
+- Manage users (role filters — students / professors / admins — plus search by name, matricule, email or group), departments, groups, courses and timetable slots (with a free-room picker).
 - Create exams, clubs and announcements; validate Ftouri tickets; answer support tickets.
 - See all grades, attendance sessions and club members.
 
@@ -147,7 +152,7 @@ Start everything with one command:
 
 This starts the Firebase emulators (Auth `127.0.0.1:9099`, Firestore `127.0.0.1:8080`, Emulator UI http://127.0.0.1:4000), seeds the demo data, starts the backend (http://localhost:4001) and the dashboard (http://localhost:5173), and optionally launches the Android app. Use `./run_demo.sh --no-app` to skip the app.
 
-> The emulator does **not** save data. Every time you restart it, the demo data is seeded again.
+> Emulator data is persisted across restarts (import/export on exit, `firebase/emulator-data/`, gitignored) when the stack is stopped cleanly with Ctrl+C.
 
 To run the app on a physical phone over USB, use `adb reverse` (ports 9099, 8080, 4001) with `EMULATOR_HOST=127.0.0.1` — see `mobile_app/lib/core/config/app_config.dart`.
 
@@ -180,7 +185,7 @@ The APK is built at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Deployment (Render)
 
-The project deploys from the `main` branch of https://github.com/azaizoz/smart_compus via the Blueprint in `render.yaml`:
+The project deploys from the `main` branch of https://github.com/azaizoz/smart_campus_fstsbz via the Blueprint in `render.yaml`:
 
 - **mon-campus-backend** — Node web service (`backend/`), health path `/health`.
 - **mon-campus-admin** — static site (`admin_web/`).

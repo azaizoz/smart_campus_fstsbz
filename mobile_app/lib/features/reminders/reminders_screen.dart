@@ -100,6 +100,13 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                         _titleController.clear();
                         _notesController.clear();
                         _dueController.clear();
+                      } else if (err == 'queued') {
+                        _titleController.clear();
+                        _notesController.clear();
+                        _dueController.clear();
+                        _snack(isAr
+                            ? 'تم الحفظ — سيتم الإرسال كي ترجع الـ connexion'
+                            : 'Enregistré — sera envoyé au retour de la connexion');
                       } else {
                         _snack(err);
                       }

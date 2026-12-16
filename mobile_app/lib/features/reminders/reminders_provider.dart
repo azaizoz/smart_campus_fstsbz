@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/services/outbox.dart';
 import '../auth/auth_provider.dart';
 
 class RemindersState {
@@ -36,14 +38,21 @@ class RemindersNotifier extends StateNotifier<RemindersState> {
     }
   }
 
+  /// Returns null on success, 'queued' when saved offline to be sent
+  /// later, or an error message on failure.
   Future<String?> addReminder(String title, String? notes, String? dueDate) async {
+    final payload = <String, dynamic>{
+      'title': title,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+      if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
+    };
+    if (!_ref.read(connectivityProvider)) {
+      await _ref.read(outboxProvider.notifier).enqueue('reminder_create', payload);
+      return 'queued';
+    }
     try {
       final api = _ref.read(apiClientProvider);
-      await api.postJson('/reminders', {
-        'title': title,
-        if (notes != null && notes.isNotEmpty) 'notes': notes,
-        if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
-      });
+      await api.postJson('/reminders', payload);
       await loadReminders();
       return null;
     } catch (err) {

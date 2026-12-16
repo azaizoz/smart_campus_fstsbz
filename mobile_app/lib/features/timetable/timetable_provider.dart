@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/connectivity_service.dart';
 import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
-
-final offlineCacheProvider = Provider<OfflineCache>((ref) => OfflineCache());
 
 class TimetableState {
   final List<TimetableEntry> entries;
@@ -78,10 +77,17 @@ class TimetableNotifier extends StateNotifier<TimetableState> {
           isOfflineFallback: true,
         );
       } else {
+        // First launch with no cache: say so plainly when offline.
+        final online = await ConnectivityService().isOnline();
+        final isAr = _ref.read(localeProvider).languageCode == 'ar';
         state = TimetableState(
           entries: const [],
           loading: false,
-          error: err.toString(),
+          error: online
+              ? err.toString()
+              : (isAr
+                  ? 'أول مرة لازم connexion — حاول كي يرجع الـ réseau'
+                  : 'Première ouverture : une connexion est nécessaire — réessaie quand le réseau revient'),
         );
       }
     }

@@ -21,6 +21,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   shared_preferences: ^2.3.3
   http: ^1.2.2
+  connectivity_plus: ^7.0.0
   # QR attendance (Phase 4): same versions as Amine's Facna app, whose
   # QrImageView / MobileScanner usage this feature adapts.
   # Run `flutter pub get` after pulling: pubspec.lock is regenerated there.
@@ -31,7 +32,15 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.1
 
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/logo-mark.png
+
+flutter_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app-icon-1024.png"

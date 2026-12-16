@@ -108,6 +108,12 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                         _subjectController.clear();
                         _messageController.clear();
                         _snack(isAr ? 'تم إرسال التذكرة' : 'Ticket envoyé');
+                      } else if (err == 'queued') {
+                        _subjectController.clear();
+                        _messageController.clear();
+                        _snack(isAr
+                            ? 'تم الحفظ — سيتم الإرسال كي ترجع الـ connexion'
+                            : 'Enregistré — sera envoyé au retour de la connexion');
                       } else {
                         _snack(err);
                       }
