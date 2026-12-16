@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/contracts/models.dart';
+import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 import 'attendance_service.dart';
 
-/// Teacher QR generator (UC5, adapted from Amine's `QrGeneratorPage`).
+/// Teacher QR generator (UC5, adapted from Amine's `QrGeneratorPage`),
+/// redesigned to the validated « Présence » mockup (2026-12-16):
+/// title + course/room, « Séance ouverte » chip, QR card with big
+/// countdown and progress bar, validated students as OK rows.
 ///
 /// Kept from Amine's UX: the QR itself, the `FACNA-XXXXXX` code underneath,
 /// the 60 s countdown with a progress bar, and the live present count.
@@ -67,7 +71,8 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
       setState(() {
         _qr = qr;
         _secondsLeft = qr.secondsLeft;
-        _present = present;
+        // Records now include absences too: list presents only.
+        _present = present.where((p) => p.status == 'present').toList();
         _error = null;
       });
     } catch (err) {
@@ -106,20 +111,108 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
     super.dispose();
   }
 
+  String _timeLabel(int ms) {
+    if (ms <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAr = _isAr;
     final entry = widget.entry;
     final qr = _qr;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkSurface : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+    final textColor = isDark ? AppColors.cream : AppColors.ink;
+
+    BoxDecoration cardDecoration() => BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: borderColor),
+          boxShadow: isDark
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x0F000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+        );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isAr ? 'رمز الحضور' : 'QR de présence'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: _session == null
-            ? Center(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: () => Navigator.of(context).pop(),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Icon(Icons.arrow_back, color: textColor, size: 20),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isAr ? 'الحضور' : 'Présence',
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${isAr ? entry.courseTitleAr : entry.courseTitleFr} — ${entry.roomLabel}',
+                        style: const TextStyle(
+                            color: AppColors.muted, fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_session != null)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.lime,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      isAr ? 'الحصة مفتوحة' : 'Séance ouverte',
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            if (_session == null)
+              Container(
+                padding: const EdgeInsets.all(32),
+                decoration: cardDecoration(),
                 child: _error != null
                     ? Column(
                         mainAxisSize: MainAxisSize.min,
@@ -131,115 +224,226 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                               setState(() => _error = null);
                               _openSession();
                             },
-                            child: const Text('Réessayer'),
+                            child: Text(isAr ? 'حاول مرة أخرى' : 'Réessayer'),
                           ),
                         ],
                       )
-                    : const CircularProgressIndicator(),
+                    : const Center(child: CircularProgressIndicator()),
               )
-            : Column(
-                children: [
-                  Text(
-                    '${entry.courseCode} · ${entry.sessionType}',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${isAr ? entry.courseTitleAr : entry.courseTitleFr} — ${entry.roomLabel}',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  Text(
-                    entry.formattedTimeRange(),
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    isAr ? 'اعرض رمز QR هذا على الطلبة' : 'Affichez ce QR aux étudiants',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  if (qr != null)
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      color: Colors.white,
-                      child: QrImageView(
-                        data: qr.token,
-                        version: QrVersions.auto,
-                        size: 240,
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  if (qr != null)
-                    Text(
-                      '${isAr ? 'الرمز' : 'Code'} : ${qr.code}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.timer, size: 16, color: Colors.grey),
-                      const SizedBox(width: 4),
-                      Text(
-                        isAr
-                            ? 'رمز جديد خلال $_secondsLeft ث'
-                            : 'Nouveau code dans $_secondsLeft s',
-                        style: const TextStyle(color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: _secondsLeft / 60,
-                    backgroundColor: Colors.grey[300],
-                    color: Colors.teal,
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isAr
-                            ? 'الحاضرون: ${_present.length}'
-                            : 'Présents : ${_present.length}',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                      ),
-                      if (_error != null)
-                        Text(_error!, style: const TextStyle(color: Colors.red)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: _present.isEmpty
-                        ? Center(
-                            child: Text(
-                              isAr
-                                  ? 'لم يمسح أي طالب بعد.'
-                                  : 'Aucun étudiant n’a encore scanné.',
-                              style: const TextStyle(color: Colors.grey),
+            else ...[
+              Container(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                decoration: cardDecoration(),
+                child: Column(
+                  children: [
+                    if (qr != null)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                              color: const Color(0xFFE8DFC8)),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            QrImageView(
+                              data: qr.token,
+                              version: QrVersions.auto,
+                              size: 240,
+                              errorCorrectionLevel: QrErrorCorrectLevel.Q,
+                              eyeStyle: const QrEyeStyle(
+                                eyeShape: QrEyeShape.square,
+                                color: AppColors.teal,
+                              ),
+                              dataModuleStyle: const QrDataModuleStyle(
+                                dataModuleShape: QrDataModuleShape.square,
+                                color: AppColors.ink,
+                              ),
                             ),
-                          )
-                        : ListView.builder(
-                            itemCount: _present.length,
-                            itemBuilder: (context, i) {
-                              final p = _present[i];
-                              return ListTile(
-                                leading: const Icon(Icons.check_circle, color: Colors.green),
-                                title: Text(p.studentFullNameFr),
-                                subtitle: Text(p.studentCode ?? ''),
-                              );
-                            },
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: AppColors.pink,
+                                borderRadius: BorderRadius.circular(13),
+                                border:
+                                    Border.all(color: Colors.white, width: 3),
+                              ),
+                              child: const Icon(
+                                Icons.keyboard_arrow_up,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (qr != null) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        qr.code,
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      '${_secondsLeft}s',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: _secondsLeft / 60,
+                        minHeight: 7,
+                        backgroundColor: isDark
+                            ? const Color(0xFF3A3542)
+                            : const Color(0xFFDCE9F2),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppColors.lime),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      isAr
+                          ? 'الطلبة يمسحون هذا الرمز. يتبدل كل 60 ثانية.'
+                          : 'Les étudiants scannent ce code. Il se renouvelle toutes les 60 secondes.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: AppColors.muted, fontSize: 14, height: 1.4),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(_error!,
+                          style: const TextStyle(color: Colors.red)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                isAr
+                    ? 'الحاضرون (${_present.length})'
+                    : 'Présents (${_present.length})',
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_present.isEmpty)
+                Text(
+                  isAr
+                      ? 'لم يمسح أي طالب بعد.'
+                      : 'Aucun étudiant n’a encore scanné.',
+                  style: const TextStyle(color: AppColors.muted),
+                )
+              else
+                for (final p in _present)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.lime
+                                : const Color(0xFFE7F6C9),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _closing ? null : _closeSession,
-                      child: Text(isAr ? 'إنهاء الحصة' : 'Terminer la séance'),
+                          child: const Icon(Icons.check,
+                              color: AppColors.ink, size: 26),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.studentFullNameFr,
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                [
+                                  if (p.studentCode != null &&
+                                      p.studentCode!.isNotEmpty)
+                                    p.studentCode!,
+                                  if (_timeLabel(p.scannedAtMs).isNotEmpty)
+                                    _timeLabel(p.scannedAtMs),
+                                ].join(' · '),
+                                style: const TextStyle(
+                                    color: AppColors.muted, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: AppColors.lime,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'OK',
+                            style: TextStyle(
+                              color: AppColors.ink,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: FilledButton(
+                  onPressed: _closing ? null : _closeSession,
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  child: Text(
+                    isAr ? 'إنهاء الحصة' : 'Terminer la séance',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -476,12 +476,14 @@ class PresentStudent {
   final String? studentCode;
   final String studentFullNameFr;
   final int scannedAtMs;
+  final String status;
 
   const PresentStudent({
     required this.studentId,
     required this.studentCode,
     required this.studentFullNameFr,
     required this.scannedAtMs,
+    this.status = 'present',
   });
 
   factory PresentStudent.fromJson(Map<String, dynamic> json) {
@@ -490,6 +492,7 @@ class PresentStudent {
       studentCode: json['studentCode'] as String?,
       studentFullNameFr: json['studentFullNameFr'] as String? ?? '',
       scannedAtMs: (json['scannedAtMs'] as num?)?.toInt() ?? 0,
+      status: json['status'] as String? ?? 'present',
     );
   }
 }
