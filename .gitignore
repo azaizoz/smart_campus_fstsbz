@@ -46,3 +46,6 @@ Thumbs.db
 .vscode/
 
 .demo-logs/
+
+# Local cours PDF uploads (Supabase in production)
+backend/uploads-cours/
