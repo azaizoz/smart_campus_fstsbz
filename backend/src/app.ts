@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -26,6 +27,9 @@ export function createApp() {
   const app = express();
 
   app.use(helmet());
+  // gzip JSON responses: timetable/clubs payloads shrink well on
+  // slow mobile networks; PDFs are streamed elsewhere.
+  app.use(compression({ threshold: 1024 }));
   app.use(
     cors({
       origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),

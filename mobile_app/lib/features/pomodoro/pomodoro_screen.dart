@@ -973,12 +973,14 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                CustomPaint(
+                RepaintBoundary(
+                  child: CustomPaint(
                   size: const Size(272, 272),
                   painter: _RingPainter(
                     fraction: remainingFraction,
                     color: ringColor,
                     track: isDark ? _colBorderDark : _colTrack,
+                  ),
                   ),
                 ),
                 Column(
@@ -1661,6 +1663,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             scrollCacheExtent:
                                 const ScrollCacheExtent.pixels(400),
                             buildDefaultDragHandles: false,
+                            itemExtent: 64,
                             itemCount: state.playlist.length,
                             onReorderItem: notifier.reorderTrack,
                             itemBuilder: (context, i) => Padding(
@@ -1994,6 +1997,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 video.thumbnail,
                 width: 96,
                 height: 54,
+                cacheWidth: 192,
+                cacheHeight: 108,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) => Container(
                   width: 96,
