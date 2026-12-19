@@ -56,10 +56,10 @@ class PresenceScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
     final presence = state.presence;
-    const green = Color(0xFF06735A);
+    const green = Color(0xFF65A30D);
 
     Widget dot(String status) {
       return Container(
@@ -115,11 +115,19 @@ class PresenceScreen extends ConsumerWidget {
                 children: [
                   // Overall rate summary.
                   Container(
-                    padding: EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: AppColors.noir,
+                      color: AppColors.teal,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppColors.lineDark),
+                      boxShadow: isDark
+                          ? null
+                          : const [
+                              BoxShadow(
+                                color: AppColors.lime,
+                                offset: Offset(5, 5),
+                                blurRadius: 0,
+                              ),
+                            ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,14 +239,14 @@ class PresenceScreen extends ConsumerWidget {
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  Icon(Icons.warning_amber_rounded,
+                                  const Icon(Icons.warning_amber_rounded,
                                       size: 16, color: AppColors.pink),
                                   const SizedBox(width: 6),
                                   Text(
                                     isAr
                                         ? 'تنبيه — الحضور تحت 70%'
                                         : 'Attention — présence sous 70%',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: AppColors.pink,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,

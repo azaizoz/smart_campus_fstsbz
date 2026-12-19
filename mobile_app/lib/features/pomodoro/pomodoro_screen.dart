@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/user_scope.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../auth/auth_provider.dart';
 import '../exams/exams_provider.dart';
 import '../matieres/matieres_provider.dart';
@@ -69,36 +68,37 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   Color get _colDarkSurface =>
       _prof ? const Color(0xFF1A2630) : AppColors.darkSurface;
   Color get _colBorderDark =>
-      _prof ? const Color(0xFF2A3C49) : const Color(0xFF26262A);
+      _prof ? const Color(0xFF2A3C49) : const Color(0xFF3A3542);
   Color get _colBorderLight =>
-      _prof ? const Color(0xFFDDE6EB) : const Color(0xFFE4E5E8);
+      _prof ? const Color(0xFFDDE6EB) : const Color(0xFFE8DFC8);
   Color get _colLimeSoft => _prof
       ? (_isDark ? const Color(0xFF173327) : const Color(0xFFE0F2E7))
-      : const Color(0xFFDFF5EE);
+      : const Color(0xFFE7F6C9);
   Color get _colPinkSoft => _prof
       ? (_isDark ? const Color(0xFF1D3542) : const Color(0xFFE2EEF3))
-      : const Color(0xFFEFEFF1);
+      : const Color(0xFFF9DCEB);
   Color get _colYellowSoft => _prof
       ? (_isDark ? const Color(0xFF3A2F18) : const Color(0xFFF7ECD4))
-      : const Color(0xFFFEF3C7);
+      : const Color(0xFFFFEFC2);
   Color get _colBlueSoft => _prof
       ? (_isDark ? const Color(0xFF1D3542) : const Color(0xFFE2EEF3))
-      : const Color(0xFFEFEFF1);
+      : const Color(0xFFD9EAF5);
   Color get _colTrack => _prof
       ? (_isDark ? const Color(0xFF2A3C49) : const Color(0xFFDDE6EB))
-      : const Color(0xFFE4E5E8);
+      : const Color(0xFFEDE4CC);
   Color get _colPanelAlt => _prof
       ? (_isDark ? const Color(0xFF212F3A) : const Color(0xFFEEF3F5))
-      : const Color(0xFFEFEFF1);
+      : const Color(0xFFF3EAD2);
   Color get _colBgDark =>
-      _prof ? const Color(0xFF10181F) : const Color(0xFF000000);
+      _prof ? const Color(0xFF10181F) : const Color(0xFF16141A);
   Color get _colPlayer => _prof
       ? (_isDark ? const Color(0xFF0E2230) : const Color(0xFF0F4A63))
-      : const Color(0xFF0A0A0A);
+      : const Color(0xFF0E0D12);
   Color get _colAmber => _prof
       ? (_isDark ? const Color(0xFFE3B45E) : const Color(0xFFA8741A))
       : const Color(0xFFF59E0B);
-  Color get _colTealDark => _prof ? const Color(0xFF1D3542) : AppColors.teal;
+  Color get _colTealDark =>
+      _prof ? const Color(0xFF1D3542) : const Color(0xFF14506E);
   int _musicTab = 0; // 0 téléphone, 1 YouTube, 2 ambiance
   String _search = '';
   String _ytSearch = '';
@@ -165,7 +165,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       final api = ref.read(apiClientProvider);
       final payload = await api.getJson('/me/youtube-list');
       final server = parseServerYtVideos(payload);
-      final action = decideYtSync(serverExists: server != null, dirty: dirty);
+      final action =
+          decideYtSync(serverExists: server != null, dirty: dirty);
       if (action == YtSyncAction.useServer) {
         await prefs.setString(
             UserScope.key(_kYtVideos, uid), encodeYtVideos(server!));
@@ -662,9 +663,6 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? _colBgDark : _colCream,
-      extendBody: !_prof,
-      bottomNavigationBar:
-          _prof ? null : const AppBottomNav(current: AppTab.focus),
       body: Column(
         children: [
           _header(isAr, isDark, titles[_page].$1, titles[_page].$2),
@@ -686,12 +684,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
   // ---------------------------------------------------------------- header
   Widget _header(bool isAr, bool isDark, String title, String subtitle) {
-    final headerFg = _prof ? Colors.white : _text(isDark);
-    final headerSub = _prof ? Colors.white.withValues(alpha: 0.85) : _colMuted;
     return Container(
       decoration: BoxDecoration(
-        color: _prof ? _colTeal : (isDark ? _colBgDark : _colCream),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+        color: _colTeal,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
       child: SafeArea(
         bottom: false,
@@ -699,32 +695,31 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           padding: EdgeInsets.fromLTRB(12, 8, 12, _page == 1 ? 10 : 16),
           child: Row(
             children: [
-              if (Navigator.of(context).canPop())
-                IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: Icon(Icons.arrow_back_rounded, color: headerFg),
-                  tooltip: isAr ? 'رجوع' : 'Retour',
-                )
-              else
-                const SizedBox(width: 12),
+              IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(Icons.arrow_back, color: Colors.white),
+                tooltip: isAr ? 'رجوع' : 'Retour',
+              ),
               Expanded(
                 child: Column(
                   children: [
                     Text(title,
                         style: TextStyle(
-                            color: headerFg,
+                            color: Colors.white,
                             fontSize: _page == 1 ? 17 : 19,
-                            fontWeight: FontWeight.w900)),
+                            fontWeight: FontWeight.bold)),
                     SizedBox(height: 2),
                     Text(subtitle,
-                        style: TextStyle(color: headerSub, fontSize: 12.5)),
+                        style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 12.5)),
                   ],
                 ),
               ),
               IconButton(
                 onPressed: () => setState(() => _page = _page == 2 ? 0 : 2),
                 icon: Icon(_page == 2 ? Icons.timer_outlined : Icons.bar_chart,
-                    color: headerFg),
+                    color: Colors.white),
                 tooltip: _page == 2 ? 'Focus' : (isAr ? 'تقدّمي' : 'Mes stats'),
               ),
             ],
@@ -741,34 +736,32 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       (Icons.bar_chart, isAr ? 'تقدّمي' : 'Stats'),
     ];
     return Container(
-      margin: EdgeInsets.fromLTRB(16, 6, 16, _prof ? 10 : 96),
       decoration: BoxDecoration(
         color: isDark ? _colDarkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: _border(isDark)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+            top: BorderSide(color: isDark ? _colBorderDark : _colBorderLight)),
       ),
       child: SafeArea(
         top: false,
-        bottom: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          padding: EdgeInsets.symmetric(
+              horizontal: 16, vertical: _page == 1 ? 5 : 8),
           child: Row(
             children: [
               for (var i = 0; i < 3; i++)
                 Expanded(
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(16),
                     onTap: () => setState(() => _page = i),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding:
+                          EdgeInsets.symmetric(vertical: _page == 1 ? 5 : 8),
                       decoration: BoxDecoration(
                         color: _page == i
-                            ? (_prof
-                                ? (isDark ? _colLime : _colLimeSoft)
-                                : AppColors.teal
-                                    .withValues(alpha: isDark ? 0.30 : 0.13))
+                            ? (isDark ? _colLime : _colLimeSoft)
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -776,11 +769,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           Icon(items[i].$1,
                               size: _page == 1 ? 21 : 24,
                               color: _page == i
-                                  ? (_prof
-                                      ? (isDark ? _colInk : _colTeal)
-                                      : (isDark
-                                          ? AppColors.tealLight
-                                          : AppColors.teal))
+                                  ? (isDark ? _colInk : _colTeal)
                                   : _colMuted),
                           SizedBox(height: 2),
                           Text(items[i].$2,
@@ -790,11 +779,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                                       ? FontWeight.bold
                                       : FontWeight.normal,
                                   color: _page == i
-                                      ? (_prof
-                                          ? (isDark ? _colInk : _colTeal)
-                                          : (isDark
-                                              ? AppColors.tealLight
-                                              : AppColors.teal))
+                                      ? (isDark ? _colInk : _colTeal)
                                       : _colMuted)),
                         ],
                       ),
@@ -990,12 +975,12 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               children: [
                 RepaintBoundary(
                   child: CustomPaint(
-                    size: const Size(272, 272),
-                    painter: _RingPainter(
-                      fraction: remainingFraction,
-                      color: ringColor,
-                      track: isDark ? _colBorderDark : _colTrack,
-                    ),
+                  size: const Size(272, 272),
+                  painter: _RingPainter(
+                    fraction: remainingFraction,
+                    color: ringColor,
+                    track: isDark ? _colBorderDark : _colTrack,
+                  ),
                   ),
                 ),
                 Column(
@@ -2041,9 +2026,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                          isAr
-                              ? 'LIVE · ما يتلعبش هنا'
-                              : 'LIVE · non lisible ici',
+                          isAr ? 'LIVE · ما يتلعبش هنا' : 'LIVE · non lisible ici',
                           style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10.5,

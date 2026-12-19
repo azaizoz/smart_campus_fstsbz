@@ -21,7 +21,7 @@ Future<MusicAudioHandler?> initMusicAudioHandler() async {
         androidNotificationChannelName: 'Musique Mon Campus',
         androidNotificationChannelDescription:
             'Lecture de la musique de Mon Campus',
-        notificationColor: Color(0xFF2563EB),
+        notificationColor: Color(0xFF1974A0),
         androidNotificationIcon: 'drawable/ic_stat_music',
         // Keep the foreground service while paused: on Android 12+
         // resuming from the notification / headset after the service

@@ -3,11 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/theme_provider.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/v3_widgets.dart';
-import '../account/account_sheet.dart';
-import '../attendance/presence_provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../announcements/announcements_provider.dart';
 import '../chatbot/chatbot_provider.dart';
@@ -33,11 +29,10 @@ class _NextSession {
   });
 }
 
-/// Écran Accueil Design V3 « Campus OS » : en-tête porcelaine/noir
-/// avec le bouton noir QR « Présence » (uniquement ici), bascule
-/// clair/noir, notifications et avatar compte,
-/// carte prochain cours border-beam, tuiles glass transparentes,
-/// briefing IA noir, présence, section « À ne pas manquer ».
+/// Écran Accueil — design exact des maquettes validées par l'utilisateur
+/// (2026-12-16), modes clair et sombre : en-tête teal, carte prochain
+/// cours avec ombre jaune décalée, tuiles rapides (sans Annonces),
+/// section « À ne pas manquer ».
 class AccueilScreen extends ConsumerWidget {
   const AccueilScreen({super.key});
 
@@ -149,247 +144,138 @@ class AccueilScreen extends ConsumerWidget {
     };
   }
 
+  // Palette des tuiles : pastel en clair, couleurs pleines en sombre.
+  ({Color bg, Color icon}) _tileColors(BuildContext context, String kind) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return switch (kind) {
+      'blue' => isDark
+          ? (bg: AppColors.teal, icon: Colors.white)
+          : (bg: const Color(0xFFD9EAF5), icon: AppColors.teal),
+      'pink' => isDark
+          ? (bg: AppColors.pink, icon: AppColors.ink)
+          : (bg: const Color(0xFFF9DCEB), icon: AppColors.pink),
+      'yellow' => isDark
+          ? (bg: AppColors.yellow, icon: AppColors.ink)
+          : (bg: const Color(0xFFFFEFC2), icon: const Color(0xFFB8860B)),
+      _ => isDark
+          ? (bg: AppColors.lime, icon: AppColors.ink)
+          : (bg: const Color(0xFFE7F6C9), icon: const Color(0xFF5B8C00)),
+    };
+  }
+
   BoxDecoration _cardDecoration(BuildContext context) {
-    final tokens = McTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return BoxDecoration(
-      color: tokens.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: tokens.line),
-      boxShadow: tokens.dark
+      color: isDark ? AppColors.darkSurface : Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+      ),
+      boxShadow: isDark
           ? null
-          : [
+          : const [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                color: Color(0x0F000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
               ),
             ],
     );
   }
 
-  String _initials(String name) {
-    final parts =
-        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'MC';
-    if (parts.length == 1) {
-      final word = parts.first;
-      return word.substring(0, word.length >= 2 ? 2 : 1).toUpperCase();
-    }
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-
-  Widget _header(BuildContext context, WidgetRef ref, bool isAr,
-      StudentProfile? profile, int unreadCount) {
-    final tokens = McTokens.of(context);
+  Widget _header(BuildContext context, bool isAr, StudentProfile? profile,
+      int unreadCount) {
     final evening = DateTime.now().hour >= 18;
-    final name = profile == null
-        ? 'Mon Campus'
-        : (isAr ? profile.fullNameAr : profile.fullNameFr);
-    final firstName = name.trim().split(RegExp(r'\s+')).first;
-    final isStudent = profile?.role == 'student';
-
-    Widget glassButton({
-      required IconData filled,
-      required IconData outlined,
-      required String tooltip,
-      required VoidCallback onTap,
-      bool badge = false,
-    }) {
-      return Tooltip(
-        message: tooltip,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              GlassIconTile(
-                filled: filled,
-                outlined: outlined,
-                size: 46,
-                iconSize: 23,
-                radius: 16,
-              ),
-              if (badge)
-                Positioned(
-                  right: 9,
-                  top: 9,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: tokens.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: tokens.surface, width: 1.5),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-
     return Container(
       margin: EdgeInsets.fromLTRB(
           16, MediaQuery.of(context).padding.top + 12, 16, 0),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      decoration: _cardDecoration(context).copyWith(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      decoration: BoxDecoration(
+        color: AppColors.teal,
         borderRadius: BorderRadius.circular(28),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.yellow,
+            offset: Offset(5, 5),
+            blurRadius: 0,
+          ),
+        ],
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              // Avatar compte : même menu que l'onglet Plus.
-              InkWell(
-                onTap: () => showAccountSheet(context),
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: tokens.primary,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    _initials(name),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isAr
+                      ? (evening ? 'مساء الخير،' : 'صباح الخير،')
+                      : (evening ? 'Bonsoir,' : 'Bonjour,'),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isAr ? 'مرحباً بك في الكلية' : 'Bienvenue au campus',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 26,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isAr
-                          ? '${evening ? 'مساء الخير' : 'صباح الخير'}، $firstName'
-                          : '${evening ? 'Bonsoir' : 'Bonjour'}, $firstName',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tokens.muted,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      isAr ? 'اليوم' : "Aujourd'hui",
-                      style: TextStyle(
-                        color: tokens.text,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 24,
-                        letterSpacing: -0.4,
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              glassButton(
-                filled: Icons.notifications_rounded,
-                outlined: Icons.notifications_outlined,
-                tooltip: isAr ? 'الإشعارات' : 'Notifications',
-                badge: unreadCount > 0,
-                onTap: () => context.push('/notifications'),
-              ),
-              const SizedBox(width: 9),
-              glassButton(
-                filled: tokens.dark
-                    ? Icons.light_mode_rounded
-                    : Icons.dark_mode_rounded,
-                outlined: tokens.dark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
-                tooltip: isAr ? 'فاتح / Noir' : 'Clair / Noir',
-                onTap: () {
-                  ref.read(themeModeProvider.notifier).set(
-                        tokens.dark ? ThemeMode.light : ThemeMode.dark,
-                      );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              // QR « Présence » : bouton noir, uniquement en haut de
-              // l'Accueil (Design V3). Nulle part ailleurs.
-              if (isStudent)
-                Shimmer(
-                  radius: 999,
-                  child: Material(
-                    color: AppColors.qrBlack,
-                    borderRadius: BorderRadius.circular(999),
-                    child: InkWell(
-                      onTap: () => context.push('/attendance/scan'),
+                const SizedBox(height: 12),
+                if (profile != null)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33000000),
                       borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        height: 46,
-                        padding:
-                            const EdgeInsetsDirectional.fromSTEB(13, 0, 17, 0),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.4),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.32),
-                              blurRadius: 22,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const QrMark(size: 22),
-                            const SizedBox(width: 8),
-                            Text(
-                              isAr ? 'الحضور' : 'Présence',
-                              style: const TextStyle(
-                                color: Color(0xFFFAFAFA),
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                          ],
-                        ),
+                      border: Border.all(color: AppColors.lime, width: 1.5),
+                    ),
+                    child: Text(
+                      _groupLabel(profile, isAr),
+                      style: const TextStyle(
+                        color: AppColors.lime,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
                       ),
                     ),
                   ),
-                ),
-              if (profile != null) ...[
-                const SizedBox(width: 10),
+              ],
+            ),
+          ),
+          GestureDetector(
+            onTap: () => context.push('/notifications'),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: tokens.theme.accentTint,
-                    borderRadius: BorderRadius.circular(999),
+                    color: const Color(0x1AFFFFFF),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0x40FFFFFF)),
                   ),
-                  child: Text(
-                    _groupLabel(profile, isAr),
-                    style: TextStyle(
-                      color: tokens.theme.accentDeep,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
+                  child: const Icon(Icons.notifications_outlined,
+                      color: Colors.white),
+                ),
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: const BoxDecoration(
+                        color: AppColors.pink,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
-                ),
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -397,9 +283,21 @@ class AccueilScreen extends ConsumerWidget {
   }
 
   Widget _nextCourseCard(BuildContext context, bool isAr, _NextSession? next) {
-    final tokens = McTokens.of(context);
-    final decoration = _cardDecoration(context).copyWith(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? AppColors.cream : AppColors.ink;
+    final decoration = BoxDecoration(
+      color: isDark ? AppColors.darkSurface : Colors.white,
       borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+      ),
+      boxShadow: const [
+        BoxShadow(
+          color: AppColors.yellow,
+          offset: Offset(5, 5),
+          blurRadius: 0,
+        ),
+      ],
     );
     if (next == null) {
       return Container(
@@ -409,168 +307,168 @@ class AccueilScreen extends ConsumerWidget {
           isAr
               ? 'لا توجد حصص قادمة هذا الأسبوع'
               : 'Aucune séance à venir cette semaine',
-          style: TextStyle(color: tokens.text, fontWeight: FontWeight.w600),
+          style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
         ),
       );
     }
     final e = next.entry;
-    return BorderBeam(
-      radius: 24,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: decoration,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: tokens.theme.accentTint,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    isAr ? 'الحصة القادمة' : 'Prochain cours',
-                    style: TextStyle(
-                      color: tokens.theme.accentDeep,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
+    final green = isDark ? AppColors.lime : const Color(0xFF65A30D);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: decoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF14506E)
+                      : const Color(0xFFD6EAF3),
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                const Spacer(),
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                      color: tokens.accent, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _nextLabel(next, isAr),
+                child: Text(
+                  isAr ? 'الحصة القادمة' : 'Prochain cours',
                   style: TextStyle(
-                    color: tokens.accent,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
+                    color: isDark ? AppColors.lime : AppColors.teal,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              isAr ? e.courseTitleAr : e.courseTitleFr,
-              style: TextStyle(
-                color: tokens.text,
-                fontWeight: FontWeight.w900,
-                fontSize: 21,
-                height: 1.25,
-                letterSpacing: -0.3,
               ),
+              const Spacer(),
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: green, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _nextLabel(next, isAr),
+                style: TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            isAr ? e.courseTitleAr : e.courseTitleFr,
+            style: TextStyle(
+              color: textColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 21,
+              height: 1.25,
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.schedule_rounded, size: 17, color: tokens.muted),
-                    const SizedBox(width: 6),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        e.formattedTimeRange(),
-                        style: TextStyle(color: tokens.muted, fontSize: 13),
-                      ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.schedule_outlined,
+                      size: 17, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      e.formattedTimeRange(),
+                      style:
+                          const TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.place_rounded, size: 17, color: tokens.muted),
-                    const SizedBox(width: 6),
-                    Text(
-                      e.roomLabel,
-                      style: TextStyle(color: tokens.muted, fontSize: 13),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.class_rounded, size: 17, color: tokens.muted),
-                    const SizedBox(width: 6),
-                    Text(
-                      _sessionTypeLabel(e.sessionType, isAr),
-                      style: TextStyle(color: tokens.muted, fontSize: 13),
-                    ),
-                  ],
-                ),
-                if (e.professorNameFr.isNotEmpty)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.person_rounded, size: 17, color: tokens.muted),
-                      const SizedBox(width: 6),
-                      Text(
-                        isAr && e.professorNameAr.isNotEmpty
-                            ? e.professorNameAr
-                            : e.professorNameFr,
-                        style: TextStyle(color: tokens.muted, fontSize: 13),
-                      ),
-                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: next.progress,
-                minHeight: 7,
-                backgroundColor: tokens.line,
-                valueColor: AlwaysStoppedAnimation<Color>(tokens.primary),
+                ],
               ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.place_outlined,
+                      size: 17, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Text(
+                    e.roomLabel,
+                    style:
+                        const TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.class_outlined,
+                      size: 17, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Text(
+                    _sessionTypeLabel(e.sessionType, isAr),
+                    style:
+                        const TextStyle(color: AppColors.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: next.progress,
+              minHeight: 7,
+              backgroundColor:
+                  isDark ? const Color(0xFF3A3542) : const Color(0xFFDCE9F2),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.pink),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _quickTile(
     BuildContext context, {
-    required IconData filled,
-    required IconData outlined,
+    required IconData icon,
+    required String kind,
     required String label,
     required VoidCallback onTap,
   }) {
-    final tokens = McTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _tileColors(context, kind);
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 6),
           decoration: _cardDecoration(context),
           child: Column(
             children: [
-              GlassIconTile(filled: filled, outlined: outlined),
-              const SizedBox(height: 9),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: colors.bg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, color: colors.icon, size: 32),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
-                height: 32,
+                height: 34,
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   style: TextStyle(
-                    color: tokens.text,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    color: isDark ? AppColors.cream : AppColors.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                     height: 1.2,
                   ),
                 ),
@@ -584,31 +482,34 @@ class AccueilScreen extends ConsumerWidget {
 
   Widget _missRow(
     BuildContext context, {
-    required IconData filled,
-    required IconData outlined,
+    required IconData icon,
+    required String kind,
     required String title,
     required String subtitle,
     Widget? trailing,
     required VoidCallback onTap,
   }) {
-    final tokens = McTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _tileColors(context, kind);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(24),
       child: Container(
         padding: const EdgeInsets.all(14),
         margin: const EdgeInsets.only(bottom: 12),
         decoration: _cardDecoration(context),
         child: Row(
           children: [
-            GlassIconTile(
-              filled: filled,
-              outlined: outlined,
-              size: 50,
-              iconSize: 25,
-              radius: 16,
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: colors.bg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: colors.icon, size: 25),
             ),
-            const SizedBox(width: 13),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -616,8 +517,8 @@ class AccueilScreen extends ConsumerWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      color: tokens.text,
-                      fontWeight: FontWeight.w800,
+                      color: isDark ? AppColors.cream : AppColors.ink,
+                      fontWeight: FontWeight.bold,
                       fontSize: 15,
                     ),
                   ),
@@ -626,7 +527,8 @@ class AccueilScreen extends ConsumerWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: tokens.muted, fontSize: 13),
+                    style:
+                        const TextStyle(color: AppColors.muted, fontSize: 13),
                   ),
                 ],
               ),
@@ -638,22 +540,23 @@ class AccueilScreen extends ConsumerWidget {
     );
   }
 
-  /// Briefing IA (student): carte noire du preview, une ligne de
-  /// GET /ai/briefing quand disponible, tap ouvre l'assistant.
-  Widget _briefingEntry(BuildContext context, WidgetRef ref, bool isAr) {
+  /// Small morning-briefing entry (student): one line from
+  /// GET /ai/briefing when available, tap opens the AI compagnon.
+  Widget _briefingEntry(
+      BuildContext context, WidgetRef ref, bool isAr, bool isDark) {
     final chat = ref.watch(chatbotProvider(const ChatScope()));
     final b = chat.briefing;
-    final tokens = McTokens.of(context);
+    final fg = isDark ? AppColors.cream : AppColors.ink;
     final String subtitle;
     if (b == null) {
       subtitle = isAr
           ? 'برنامجك، أقرب DS، و Ftouri في بلاصة وحدة'
-          : "Ton jour, ton prochain DS et ton Ftouri en un coup d'œil";
+          : 'Ton jour, ton prochain DS et ton Ftouri en un coup d\'œil';
     } else {
       final parts = <String>[
         isAr
             ? '${b.sessionsToday.length} حصص اليوم'
-            : "${b.sessionsToday.length} cours aujourd'hui",
+            : '${b.sessionsToday.length} cours aujourd\'hui',
         if (b.nearestExam != null && b.nearestExam!.daysLeft != null)
           'DS ${b.nearestExam!.courseName} · '
               '${isAr ? 'بعد ${b.nearestExam!.daysLeft} أيام' : 'dans ${b.nearestExam!.daysLeft} j'}',
@@ -667,52 +570,37 @@ class AccueilScreen extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.noir,
+          color: isDark ? AppColors.darkSurface : const Color(0xFFD6EAF3),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.lineDark),
+          border: Border.all(color: AppColors.teal, width: 1.2),
         ),
         child: Row(
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.16),
-                    Colors.white.withValues(alpha: 0.04),
-                  ],
-                ),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-              ),
-              child: Icon(Icons.auto_awesome_rounded,
-                  color: tokens.theme.accentNoir, size: 23),
+            const CircleAvatar(
+              radius: 20,
+              backgroundColor: AppColors.teal,
+              child: Icon(Icons.wb_sunny_outlined,
+                  color: AppColors.lime, size: 20),
             ),
-            const SizedBox(width: 13),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isAr ? 'Briefing الـ AI' : 'Briefing IA',
-                    style: const TextStyle(
-                        color: Color(0xFFFAFAFA),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800),
+                    isAr ? 'ملخص صباحك' : 'Ton briefing du matin',
+                    style: TextStyle(
+                        color: fg, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 2),
                   Text(subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Color(0xFFD4D4D8), height: 1.35)),
+                      style: TextStyle(color: fg, height: 1.35)),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: Color(0xFFA1A1AA)),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
           ],
         ),
       ),
@@ -730,8 +618,7 @@ class AccueilScreen extends ConsumerWidget {
     final exams = ref.watch(examsProvider);
     final ftouri = ref.watch(ftouriProvider);
     final anns = ref.watch(announcementsProvider);
-    final presence = ref.watch(presenceProvider).presence;
-    final tokens = McTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final next = _findNextSession(tt.entries);
     final today = _todayStr();
@@ -746,7 +633,6 @@ class AccueilScreen extends ConsumerWidget {
         anns.announcements.isEmpty ? null : anns.announcements.first;
 
     return Scaffold(
-      extendBody: true,
       bottomNavigationBar: const AppBottomNav(current: AppTab.accueil),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -781,148 +667,73 @@ class AccueilScreen extends ConsumerWidget {
             return ListView(
               padding: EdgeInsets.zero,
               children: [
-                BlurFade(
-                    index: 0,
-                    child: _header(context, ref, isAr, profile, unreadCount)),
+                _header(context, isAr, profile, unreadCount),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 150),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      BlurFade(
-                          index: 1,
-                          child: _nextCourseCard(context, isAr, next)),
+                      _nextCourseCard(context, isAr, next),
                       if (role == 'student') ...[
                         const SizedBox(height: 16),
-                        BlurFade(
-                            index: 2,
-                            child: _briefingEntry(context, ref, isAr)),
+                        _briefingEntry(context, ref, isAr, isDark),
                       ],
                       const SizedBox(height: 16),
-                      BlurFade(
-                        index: 3,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _quickTile(
-                              context,
-                              filled: Icons.calendar_month_rounded,
-                              outlined: Icons.calendar_month_outlined,
-                              label: isAr ? 'الجدول' : 'Emploi',
-                              onTap: () => context.go('/timetable'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.bar_chart_rounded,
-                              outlined: Icons.bar_chart_outlined,
-                              label: isAr ? 'النتائج' : 'Notes',
-                              onTap: () => context.go('/matieres'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.groups_rounded,
-                              outlined: Icons.groups_outlined,
-                              label: isAr ? 'النوادي' : 'Clubs',
-                              onTap: () => context.go('/clubs'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.center_focus_strong_rounded,
-                              outlined: Icons.center_focus_weak_outlined,
-                              label: isAr ? 'تركيز' : 'Focus',
-                              onTap: () => context.go('/pomodoro'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      BlurFade(
-                        index: 4,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _quickTile(
-                              context,
-                              filled: Icons.meeting_room_rounded,
-                              outlined: Icons.meeting_room_outlined,
-                              label: isAr ? 'قاعات فارغة' : 'Salles libres',
-                              onTap: () => context.push('/rooms/free'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.smart_toy_rounded,
-                              outlined: Icons.smart_toy_outlined,
-                              label: isAr ? 'المساعد الذكي' : 'Assistant IA',
-                              onTap: () => context.push('/chatbot'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.alarm_rounded,
-                              outlined: Icons.alarm_outlined,
-                              label: isAr ? 'الامتحانات' : 'Examens',
-                              onTap: () => context.push('/exams'),
-                            ),
-                            const SizedBox(width: 10),
-                            _quickTile(
-                              context,
-                              filled: Icons.restaurant_rounded,
-                              outlined: Icons.restaurant_outlined,
-                              label: isAr ? 'فطوري' : 'Ftouri',
-                              onTap: () => context.push('/ftouri'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (role == 'student') ...[
-                        const SizedBox(height: 16),
-                        BlurFade(
-                          index: 5,
-                          child: _missRow(
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _quickTile(
                             context,
-                            filled: Icons.fact_check_rounded,
-                            outlined: Icons.fact_check_outlined,
-                            title: isAr ? 'حضوري' : 'Ma présence',
-                            subtitle: presence.rate != null
-                                ? (isAr
-                                    ? '${presence.present} حاضر · ${presence.absent} غائب'
-                                    : '${presence.present} présents · ${presence.absent} absents')
-                                : (isAr
-                                    ? 'تابع حضورك حصة بحصة'
-                                    : 'Suis ta présence séance par séance'),
-                            trailing: presence.rate != null
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: tokens.theme.accentTint,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '${presence.rate}%',
-                                      style: TextStyle(
-                                        color: tokens.theme.accentDeep,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  )
-                                : Icon(Icons.chevron_right_rounded,
-                                    color: tokens.muted),
-                            onTap: () => context.push('/presence'),
+                            icon: Icons.calendar_month_outlined,
+                            kind: 'blue',
+                            label: isAr ? 'جدول الأوقات' : 'Emploi du temps',
+                            onTap: () => context.go('/timetable'),
                           ),
+                          const SizedBox(width: 12),
+                          _quickTile(
+                            context,
+                            icon: Icons.meeting_room_outlined,
+                            kind: 'pink',
+                            label: isAr ? 'قاعات فارغة' : 'Salles libres',
+                            onTap: () => context.push('/rooms/free'),
+                          ),
+                          const SizedBox(width: 12),
+                          _quickTile(
+                            context,
+                            icon: Icons.smart_toy_outlined,
+                            kind: 'lime',
+                            label: isAr ? 'المساعد الذكي' : 'Assistant IA',
+                            onTap: () => context.push('/chatbot'),
+                          ),
+                          const SizedBox(width: 12),
+                          _quickTile(
+                            context,
+                            icon: Icons.groups_outlined,
+                            kind: 'yellow',
+                            label: isAr ? 'النوادي' : 'Clubs',
+                            onTap: () => context.push('/clubs'),
+                          ),
+                        ],
+                      ),
+                      if (role == 'student' || role == 'professor') ...[
+                        const SizedBox(height: 16),
+                        _missRow(
+                          context,
+                          icon: Icons.timer_outlined,
+                          kind: 'lime',
+                          title: 'Focus / تركيز',
+                          subtitle: isAr
+                              ? 'Pomodoro + موسيقى للمراجعة'
+                              : 'Pomodoro + musique pour réviser',
+                          onTap: () => context.push('/pomodoro'),
                         ),
                       ],
                       const SizedBox(height: 12),
                       Text(
                         isAr ? 'لا يفوتك' : 'À ne pas manquer',
                         style: TextStyle(
-                          color: tokens.text,
-                          fontWeight: FontWeight.w900,
+                          color: isDark ? AppColors.cream : AppColors.ink,
+                          fontWeight: FontWeight.bold,
                           fontSize: 20,
                         ),
                       ),
@@ -930,8 +741,8 @@ class AccueilScreen extends ConsumerWidget {
                       if (nextExam != null)
                         _missRow(
                           context,
-                          filled: Icons.alarm_rounded,
-                          outlined: Icons.alarm_outlined,
+                          icon: Icons.alarm_outlined,
+                          kind: 'yellow',
                           title:
                               '${(isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr).isNotEmpty ? (isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr) : nextExam.courseCode} — ${_examWhen(nextExam.date, isAr)}',
                           subtitle: '${nextExam.start} · ${nextExam.roomLabel}',
@@ -940,14 +751,14 @@ class AccueilScreen extends ConsumerWidget {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 7),
                                   decoration: BoxDecoration(
-                                    color: tokens.theme.accentTint,
+                                    color: AppColors.lime,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
                                     isAr ? 'تم ✓' : 'Rappel ✓',
-                                    style: TextStyle(
-                                      color: tokens.theme.accentDeep,
-                                      fontWeight: FontWeight.w800,
+                                    style: const TextStyle(
+                                      color: AppColors.ink,
+                                      fontWeight: FontWeight.bold,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -972,14 +783,14 @@ class AccueilScreen extends ConsumerWidget {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14, vertical: 7),
                                     decoration: BoxDecoration(
-                                      color: tokens.primary,
+                                      color: AppColors.yellow,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
                                       isAr ? 'تذكير' : 'Rappel',
                                       style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.ink,
+                                        fontWeight: FontWeight.bold,
                                         fontSize: 12,
                                       ),
                                     ),
@@ -990,21 +801,21 @@ class AccueilScreen extends ConsumerWidget {
                       if (role != 'admin')
                         _missRow(
                           context,
-                          filled: Icons.restaurant_rounded,
-                          outlined: Icons.restaurant_outlined,
+                          icon: Icons.restaurant_outlined,
+                          kind: 'lime',
                           title: isAr ? 'فطوري' : 'Ftouri',
                           subtitle: isAr
                               ? '${ftouri.balance} تذاكر متبقية'
                               : '${ftouri.balance} tickets restants',
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: tokens.muted),
+                          trailing: const Icon(Icons.chevron_right,
+                              color: AppColors.muted),
                           onTap: () => context.push('/ftouri'),
                         ),
                       if (latestAnn != null)
                         _missRow(
                           context,
-                          filled: Icons.campaign_rounded,
-                          outlined: Icons.campaign_outlined,
+                          icon: Icons.campaign_outlined,
+                          kind: 'blue',
                           title: isAr
                               ? 'إعلان الإدارة'
                               : "Annonce de l'administration",
@@ -1014,8 +825,8 @@ class AccueilScreen extends ConsumerWidget {
                                   .isNotEmpty
                               ? (isAr ? latestAnn.titleAr : latestAnn.titleFr)
                               : (isAr ? latestAnn.bodyAr : latestAnn.bodyFr),
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: tokens.muted),
+                          trailing: const Icon(Icons.chevron_right,
+                              color: AppColors.muted),
                           onTap: () => context.push('/announcements'),
                         ),
                     ],

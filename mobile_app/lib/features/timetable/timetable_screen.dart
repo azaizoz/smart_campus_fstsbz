@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/v3_widgets.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../attendance/presence_provider.dart';
 import '../auth/auth_provider.dart';
@@ -97,7 +96,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
     final now = DateTime.now();
     final nowMinute = now.hour * 60 + now.minute;
@@ -119,13 +118,13 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       Color fg;
       switch (type) {
         case 'TD':
-          bg = const Color(0xFFDFF5EE);
-          fg = const Color(0xFF06735A);
+          bg = AppColors.lime;
+          fg = AppColors.ink;
         case 'TP':
-          bg = const Color(0xFFFEF3C7);
-          fg = const Color(0xFFB45309);
+          bg = AppColors.yellow;
+          fg = AppColors.ink;
         default:
-          bg = isDark ? const Color(0xFF26262A) : const Color(0xFFEFEFF1);
+          bg = isDark ? const Color(0xFF173F52) : const Color(0xFFD9EAF5);
           fg = isDark ? AppColors.lime : AppColors.teal;
       }
       return Container(
@@ -245,7 +244,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                       width: 8,
                                       height: 8,
                                       decoration: const BoxDecoration(
-                                        color: Color(0xFF06735A),
+                                        color: Color(0xFF65A30D),
                                         shape: BoxShape.circle,
                                       ),
                                     ),
@@ -255,7 +254,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                       style: TextStyle(
                                         color: isDark
                                             ? AppColors.lime
-                                            : const Color(0xFF06735A),
+                                            : const Color(0xFF65A30D),
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
                                       ),
@@ -270,9 +269,9 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                         color: presenceStatus == 'present'
                                             ? (isDark
                                                 ? AppColors.lime
-                                                : const Color(0xFF06735A))
+                                                : const Color(0xFF65A30D))
                                             : presenceStatus == 'absent'
-                                                ? AppColors.error
+                                                ? AppColors.pink
                                                 : AppColors.muted,
                                         shape: BoxShape.circle,
                                       ),
@@ -288,9 +287,9 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                         color: presenceStatus == 'present'
                                             ? (isDark
                                                 ? AppColors.lime
-                                                : const Color(0xFF06735A))
+                                                : const Color(0xFF65A30D))
                                             : presenceStatus == 'absent'
-                                                ? AppColors.error
+                                                ? AppColors.pink
                                                 : AppColors.muted,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
@@ -304,8 +303,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                           horizontal: 12, vertical: 5),
                                       decoration: BoxDecoration(
                                         color: isDark
-                                            ? const Color(0xFF26262A)
-                                            : const Color(0xFFEFEFF1),
+                                            ? const Color(0xFF4A2438)
+                                            : const Color(0xFFF9DCEB),
                                         borderRadius:
                                             BorderRadius.circular(999),
                                       ),
@@ -313,8 +312,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                         isAr ? 'ملغاة' : 'Annulé',
                                         style: TextStyle(
                                           color: isDark
-                                              ? const Color(0xFFF2B8B5)
-                                              : AppColors.error,
+                                              ? AppColors.pink
+                                              : const Color(0xFFB83A75),
                                           fontWeight: FontWeight.bold,
                                           fontSize: 12,
                                         ),
@@ -417,7 +416,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     }
 
     return Scaffold(
-      extendBody: true,
       bottomNavigationBar: const AppBottomNav(current: AppTab.timetable),
       body: SafeArea(
         child: RefreshIndicator(
@@ -437,7 +435,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                 );
               }
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -472,8 +470,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             horizontal: 14, vertical: 7),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? const Color(0xFF26262A)
-                              : const Color(0xFFEFEFF1),
+                              ? const Color(0xFF173F52)
+                              : const Color(0xFFD9EAF5),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -505,17 +503,17 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                     : cardColor,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: day == _selectedDay
-                                      ? AppColors.teal
+                                  color: day == _selectedDay && !isDark
+                                      ? AppColors.ink
                                       : borderColor,
+                                  width:
+                                      day == _selectedDay && !isDark ? 1.5 : 1,
                                 ),
-                                boxShadow: day == _selectedDay
-                                    ? [
+                                boxShadow: day == _selectedDay && !isDark
+                                    ? const [
                                         BoxShadow(
-                                          color: AppColors.teal
-                                              .withValues(alpha: 0.30),
-                                          blurRadius: 16,
-                                          offset: const Offset(0, 8),
+                                          color: AppColors.ink,
+                                          offset: Offset(3, 3),
                                         ),
                                       ]
                                     : null,
@@ -570,8 +568,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       ),
                     )
                   else
-                    for (var i = 0; i < dayEntries.length; i++)
-                      BlurFade(index: i, child: sessionRow(dayEntries[i])),
+                    for (final entry in dayEntries) sessionRow(entry),
                 ],
               );
             },
