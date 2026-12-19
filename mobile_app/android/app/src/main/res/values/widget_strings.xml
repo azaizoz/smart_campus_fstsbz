@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_course_desc">Prochain cours : matière, heure, salle et temps restant</string>
+    <string name="widget_emploi_desc">Emploi du jour : les cours d\'aujourd\'hui</string>
+    <string name="widget_ds_desc">Prochain DS : compte à rebours</string>
+    <string name="widget_focus_desc">Focus Pomodoro et musique du téléphone</string>
+</resources>
