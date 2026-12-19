@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { adminAuth, adminDb } from '../config/firebase.js';
 
-export type UserRole = 'student' | 'professor' | 'admin';
+export type UserRole = 'student' | 'professor' | 'admin' | 'club_admin';
 
 export interface AuthenticatedActor {
   uid: string;
@@ -13,6 +13,7 @@ export interface AuthenticatedActor {
   fullNameFr: string;
   fullNameAr: string;
   studentCode: string | null;
+  clubId: string | null;
   preferredLocale: 'fr' | 'ar';
 }
 
@@ -45,7 +46,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const role = (decoded.role ?? data.role) as UserRole | undefined;
     const isActive = decoded.isActive === true && data.isActive === true;
 
-    if (!role || !['student', 'professor', 'admin'].includes(role) || !isActive) {
+    if (!role || !['student', 'professor', 'admin', 'club_admin'].includes(role) || !isActive) {
       res.status(403).json({ error: 'ACCOUNT_DISABLED', message: 'Account is disabled or unauthorized.' });
       return;
     }
@@ -60,6 +61,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       fullNameFr: String(data.fullNameFr ?? ''),
       fullNameAr: String(data.fullNameAr ?? ''),
       studentCode: data.studentCode ? String(data.studentCode) : null,
+      clubId: data.clubId ? String(data.clubId) : (decoded.clubId ? String(decoded.clubId) : null),
       preferredLocale: data.preferredLocale === 'ar' ? 'ar' : 'fr',
     };
 
