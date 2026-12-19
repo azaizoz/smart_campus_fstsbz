@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
@@ -84,7 +85,8 @@ class TimetableNotifier extends StateNotifier<TimetableState> {
           entries: const [],
           loading: false,
           error: online
-              ? err.toString()
+              ? friendlyErrorMessage(err,
+                  isAr: _ref.read(localeProvider).languageCode == 'ar')
               : (isAr
                   ? 'أول مرة لازم connexion — حاول كي يرجع الـ réseau'
                   : 'Première ouverture : une connexion est nécessaire — réessaie quand le réseau revient'),
@@ -94,6 +96,7 @@ class TimetableNotifier extends StateNotifier<TimetableState> {
   }
 }
 
-final timetableProvider = StateNotifierProvider<TimetableNotifier, TimetableState>(
+final timetableProvider =
+    StateNotifierProvider<TimetableNotifier, TimetableState>(
   (ref) => TimetableNotifier(ref),
 );
