@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
 import '../reminders/reminders_provider.dart';
@@ -29,13 +30,15 @@ class ExamsNotifier extends StateNotifier<ExamsState> {
 
   Future<void> loadExams() async {
     final profile = _ref.read(authProvider).profile;
-    state = ExamsState(exams: state.exams, loading: true, remindedIds: state.remindedIds);
+    state = ExamsState(
+        exams: state.exams, loading: true, remindedIds: state.remindedIds);
     final cache = _ref.read(offlineCacheProvider);
     try {
       final api = _ref.read(apiClientProvider);
       final data = await api.getJson('/exams');
       final rawList = data['exams'] as List<dynamic>? ?? [];
-      final exams = rawList.map((e) => Exam.fromJson(e as Map<String, dynamic>)).toList();
+      final exams =
+          rawList.map((e) => Exam.fromJson(e as Map<String, dynamic>)).toList();
       if (profile != null) await cache.saveExams(profile.uid, exams);
       state = ExamsState(
         exams: exams,
@@ -55,7 +58,12 @@ class ExamsNotifier extends StateNotifier<ExamsState> {
           return;
         }
       }
-      state = ExamsState(exams: state.exams, loading: false, error: err.toString(), remindedIds: state.remindedIds);
+      state = ExamsState(
+          exams: state.exams,
+          loading: false,
+          error: friendlyErrorMessage(err,
+              isAr: _ref.read(localeProvider).languageCode == 'ar'),
+          remindedIds: state.remindedIds);
     }
   }
 
@@ -70,12 +78,16 @@ class ExamsNotifier extends StateNotifier<ExamsState> {
       final notes = isAr
           ? 'القاعة ${exam.roomLabel} — ${exam.start}–${exam.end}'
           : 'Salle ${exam.roomLabel} — ${exam.start}–${exam.end}';
-      final err = await _ref.read(remindersProvider.notifier).addReminder(title, notes, exam.date);
+      final err = await _ref
+          .read(remindersProvider.notifier)
+          .addReminder(title, notes, exam.date);
       if (err != null) return err;
-      state = ExamsState(exams: state.exams, remindedIds: {...state.remindedIds, exam.id});
+      state = ExamsState(
+          exams: state.exams, remindedIds: {...state.remindedIds, exam.id});
       return null;
     } catch (err) {
-      return err.toString();
+      return friendlyErrorMessage(err,
+          isAr: _ref.read(localeProvider).languageCode == 'ar');
     }
   }
 }

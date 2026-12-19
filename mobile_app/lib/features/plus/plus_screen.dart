@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/services/outbox.dart';
 import '../../core/theme/app_theme.dart';
+import '../widgets/home_widgets.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../auth/auth_provider.dart';
 import '../ftouri/ftouri_provider.dart';
@@ -86,12 +87,12 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
     final roleLabel = switch (role) {
       'professor' => isAr ? 'أستاذ' : 'Professeur',
       'admin' => isAr ? 'إداري' : 'Administrateur',
+      'club_admin' => isAr ? 'مسؤول نادي' : 'Responsable de club',
       _ => isAr ? 'طالب' : 'Étudiant',
     };
     final groupLabel = profile?.groupCode?.replaceAll('-', ' · ');
     final subtitle = '${groupLabel ?? roleLabel} — FST Sidi Bouzid';
     final isActive = profile?.isActive ?? true;
-
     BoxDecoration cardDecoration() => BoxDecoration(
           color: cardColor,
           borderRadius: BorderRadius.circular(24),
@@ -279,8 +280,16 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                     menuRow(
                       icon: Icons.alarm_outlined,
                       tileColor: tileYellow,
-                      label: isAr ? 'الامتحانات والتذكيرات' : 'Examens et rappels',
+                      label:
+                          isAr ? 'الامتحانات والتذكيرات' : 'Examens et rappels',
                       onTap: () => context.push('/exams'),
+                    ),
+                  if (role == 'student')
+                    menuRow(
+                      icon: Icons.fact_check_outlined,
+                      tileColor: tilePink,
+                      label: isAr ? 'حضوري' : 'Ma présence',
+                      onTap: () => context.push('/presence'),
                     ),
                   menuRow(
                     icon: Icons.restaurant_outlined,
@@ -311,6 +320,40 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                       label: isAr ? 'النوادي' : 'Clubs',
                       onTap: () => context.push('/clubs'),
                     ),
+                  if (role == 'student' || role == 'professor')
+                    menuRow(
+                      icon: Icons.timer_outlined,
+                      tileColor: tileLime,
+                      label: 'Focus / تركيز',
+                      onTap: () => context.push('/pomodoro'),
+                    ),
+                  menuRow(
+                    icon: Icons.widgets_outlined,
+                    tileColor: tileYellow,
+                    label: isAr
+                        ? 'زيد widget للشاشة الرئيسية'
+                        : "Ajouter un widget à l'écran d'accueil",
+                    onTap: () async {
+                      final ok = await HomeWidgets.requestPin(
+                          HomeWidgets.nextCourseProvider);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(isAr
+                                ? 'اضغط مطولاً على الشاشة الرئيسية واختار Widgets ثم Mon Campus'
+                                : "Appui long sur l'écran d'accueil, puis Widgets, puis Mon Campus"),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  if (role == 'professor')
+                    menuRow(
+                      icon: Icons.picture_as_pdf_outlined,
+                      tileColor: tileYellow,
+                      label: isAr ? 'دروسي (PDF)' : 'Mes cours (PDF)',
+                      onTap: () => context.push('/mes-cours'),
+                    ),
                   menuRow(
                     icon: Icons.smart_toy_outlined,
                     tileColor: tileBlue,
@@ -328,8 +371,7 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                     menuRow(
                       icon: Icons.pending_actions_outlined,
                       tileColor: tileBlue,
-                      label:
-                          isAr ? 'الإجراءات المعلقة' : 'Actions en attente',
+                      label: isAr ? 'الإجراءات المعلقة' : 'Actions en attente',
                       onTap: () => context.push('/outbox'),
                       badge: CircleAvatar(
                         radius: 11,

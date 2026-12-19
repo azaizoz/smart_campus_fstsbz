@@ -12,6 +12,7 @@ class StudentProfile {
   final String? departmentNameFr;
   final String? departmentNameAr;
   final String? groupCode;
+  final String? clubId;
 
   const StudentProfile({
     required this.uid,
@@ -27,6 +28,7 @@ class StudentProfile {
     this.departmentNameFr,
     this.departmentNameAr,
     this.groupCode,
+    this.clubId,
   });
 
   factory StudentProfile.fromMeResponse(Map<String, dynamic> json) {
@@ -48,6 +50,7 @@ class StudentProfile {
       departmentNameFr: dept?['nameFr'] as String?,
       departmentNameAr: dept?['nameAr'] as String?,
       groupCode: group?['code'] as String?,
+      clubId: user['clubId'] as String?,
     );
   }
 }
@@ -296,7 +299,9 @@ class Announcement {
       bodyFr: json['bodyFr'] as String? ?? '',
       bodyAr: json['bodyAr'] as String? ?? '',
       targetScope: json['targetScope'] as String? ?? 'all',
-      targetIds: (json['targetIds'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      targetIds: (json['targetIds'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
       published: json['published'] as bool? ?? false,
       createdByName: json['createdByName'] as String? ?? '',
       createdAt: json['createdAt'] as String?,
@@ -587,6 +592,7 @@ class AppNotification {
   final String type;
   final bool isRead;
   final String createdAt;
+  final Map<String, dynamic> data;
 
   const AppNotification({
     required this.id,
@@ -595,6 +601,7 @@ class AppNotification {
     required this.type,
     required this.isRead,
     required this.createdAt,
+    this.data = const {},
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
@@ -605,6 +612,7 @@ class AppNotification {
       type: json['type'] as String? ?? 'general',
       isRead: json['isRead'] as bool? ?? false,
       createdAt: json['createdAt'] as String? ?? '',
+      data: (json['data'] as Map?)?.cast<String, dynamic>() ?? const {},
     );
   }
 
@@ -616,8 +624,81 @@ class AppNotification {
       type: type,
       isRead: isRead ?? this.isRead,
       createdAt: createdAt,
+      data: data,
     );
   }
+}
+
+/// Club publication (« Actualités »): événement / recrutement / annonce
+/// published by the club_admin, visible to students and professors.
+class ClubPublication {
+  final String id;
+  final String clubId;
+  final String clubNameFr;
+  final String clubNameAr;
+  final String clubLogoUrl;
+  final String type; // evenement | recrutement | annonce
+  final String title;
+  final String body;
+  final String imageUrl;
+  final String? eventDate;
+  final String? lieu;
+  final String? createdAt;
+  final String? updatedAt;
+
+  const ClubPublication({
+    required this.id,
+    required this.clubId,
+    this.clubNameFr = '',
+    this.clubNameAr = '',
+    this.clubLogoUrl = '',
+    required this.type,
+    required this.title,
+    required this.body,
+    this.imageUrl = '',
+    this.eventDate,
+    this.lieu,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  String clubName(bool isAr) =>
+      isAr && clubNameAr.isNotEmpty ? clubNameAr : clubNameFr;
+
+  factory ClubPublication.fromJson(Map<String, dynamic> json) {
+    return ClubPublication(
+      id: json['id'] as String? ?? '',
+      clubId: json['clubId'] as String? ?? '',
+      clubNameFr: json['clubNameFr'] as String? ?? '',
+      clubNameAr: json['clubNameAr'] as String? ?? '',
+      clubLogoUrl: json['clubLogoUrl'] as String? ?? '',
+      type: json['type'] as String? ?? 'annonce',
+      title: json['title'] as String? ?? '',
+      body: json['body'] as String? ?? '',
+      imageUrl: json['imageUrl'] as String? ?? '',
+      eventDate: json['eventDate'] as String?,
+      lieu: json['lieu'] as String?,
+      createdAt: json['createdAt']?.toString(),
+      updatedAt: json['updatedAt']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'clubId': clubId,
+        'clubNameFr': clubNameFr,
+        'clubNameAr': clubNameAr,
+        // Data-URL images are too big for the offline cache.
+        'clubLogoUrl': clubLogoUrl.startsWith('data:') ? '' : clubLogoUrl,
+        'type': type,
+        'title': title,
+        'body': body,
+        'imageUrl': imageUrl.startsWith('data:') ? '' : imageUrl,
+        'eventDate': eventDate,
+        'lieu': lieu,
+        'createdAt': createdAt,
+        'updatedAt': updatedAt,
+      };
 }
 
 class Exam {
@@ -710,6 +791,18 @@ class Exam {
       };
 }
 
+class ClubActivity {
+  final String title;
+  final String? date;
+  const ClubActivity({required this.title, this.date});
+  factory ClubActivity.fromJson(Map<String, dynamic> json) => ClubActivity(
+        title: json['title'] as String? ?? '',
+        date: json['date'] as String?,
+      );
+  Map<String, dynamic> toJson() =>
+      {'title': title, if (date != null) 'date': date};
+}
+
 class Club {
   final String id;
   final String nameFr;
@@ -717,6 +810,16 @@ class Club {
   final String descriptionFr;
   final String descriptionAr;
   final String category;
+  final String shortDescription;
+  final String longDescription;
+  final String logoUrl;
+  final String coverUrl;
+  final String websiteUrl;
+  final String facebookUrl;
+  final String instagramUrl;
+  final String contactEmail;
+  final String joinUrl;
+  final List<ClubActivity> activities;
   final int memberCount;
   final bool isMember;
   final bool isActive;
@@ -731,6 +834,16 @@ class Club {
     required this.descriptionFr,
     required this.descriptionAr,
     required this.category,
+    this.shortDescription = '',
+    this.longDescription = '',
+    this.logoUrl = '',
+    this.coverUrl = '',
+    this.websiteUrl = '',
+    this.facebookUrl = '',
+    this.instagramUrl = '',
+    this.contactEmail = '',
+    this.joinUrl = '',
+    this.activities = const [],
     required this.memberCount,
     required this.isMember,
     required this.isActive,
@@ -738,6 +851,12 @@ class Club {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  String name(bool isAr) => isAr && nameAr.isNotEmpty ? nameAr : nameFr;
+  String get displayShort =>
+      shortDescription.isNotEmpty ? shortDescription : descriptionFr;
+  String get displayLong =>
+      longDescription.isNotEmpty ? longDescription : descriptionFr;
 
   factory Club.fromJson(Map<String, dynamic> json) {
     return Club(
@@ -747,6 +866,18 @@ class Club {
       descriptionFr: json['descriptionFr'] as String? ?? '',
       descriptionAr: json['descriptionAr'] as String? ?? '',
       category: json['category'] as String? ?? '',
+      shortDescription: json['shortDescription'] as String? ?? '',
+      longDescription: json['longDescription'] as String? ?? '',
+      logoUrl: json['logoUrl'] as String? ?? '',
+      coverUrl: json['coverUrl'] as String? ?? '',
+      websiteUrl: json['websiteUrl'] as String? ?? '',
+      facebookUrl: json['facebookUrl'] as String? ?? '',
+      instagramUrl: json['instagramUrl'] as String? ?? '',
+      contactEmail: json['contactEmail'] as String? ?? '',
+      joinUrl: json['joinUrl'] as String? ?? '',
+      activities: (json['activities'] as List<dynamic>? ?? [])
+          .map((e) => ClubActivity.fromJson(e as Map<String, dynamic>))
+          .toList(),
       memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
       isMember: json['isMember'] as bool? ?? false,
       isActive: json['isActive'] as bool? ?? true,
@@ -763,6 +894,18 @@ class Club {
         'descriptionFr': descriptionFr,
         'descriptionAr': descriptionAr,
         'category': category,
+        'shortDescription': shortDescription,
+        'longDescription': longDescription,
+        // Uploaded data-URL images are too big for the offline cache;
+        // they reload from the API when online.
+        'logoUrl': logoUrl.startsWith('data:') ? '' : logoUrl,
+        'coverUrl': coverUrl.startsWith('data:') ? '' : coverUrl,
+        'websiteUrl': websiteUrl,
+        'facebookUrl': facebookUrl,
+        'instagramUrl': instagramUrl,
+        'contactEmail': contactEmail,
+        'joinUrl': joinUrl,
+        'activities': activities.map((a) => a.toJson()).toList(),
         'memberCount': memberCount,
         'isMember': isMember,
         'isActive': isActive,
@@ -779,6 +922,16 @@ class Club {
       descriptionFr: descriptionFr,
       descriptionAr: descriptionAr,
       category: category,
+      shortDescription: shortDescription,
+      longDescription: longDescription,
+      logoUrl: logoUrl,
+      coverUrl: coverUrl,
+      websiteUrl: websiteUrl,
+      facebookUrl: facebookUrl,
+      instagramUrl: instagramUrl,
+      contactEmail: contactEmail,
+      joinUrl: joinUrl,
+      activities: activities,
       memberCount: memberCount ?? this.memberCount,
       isMember: isMember ?? this.isMember,
       isActive: isActive,

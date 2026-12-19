@@ -52,9 +52,16 @@ gradesRouter.post('/grades', requireRole('professor'), async (req, res, next) =>
       return;
     }
     const course = courseSnap.data()!;
-    if (course.professorId !== actor.uid) {
-      res.status(403).json({ error: 'NOT_YOUR_COURSE', message: 'You can only grade your own courses.' });
-      return;
+    const ownsCourse = course.professorId === actor.uid;
+    if (!ownsCourse) {
+      // TD/TP professors grade the classes they actually teach.
+      const tt = await adminDb.collection('timetable_entries')
+        .where('professorId', '==', actor.uid).get();
+      const teaches = tt.docs.some((d) => d.data().courseId === courseId);
+      if (!teaches) {
+        res.status(403).json({ error: 'NOT_YOUR_COURSE', message: 'You can only grade your own courses.' });
+        return;
+      }
     }
 
     const studentSnap = await adminDb.collection('users').doc(studentId).get();
@@ -63,7 +70,13 @@ gradesRouter.post('/grades', requireRole('professor'), async (req, res, next) =>
       return;
     }
     const student = studentSnap.data()!;
-    if (!student.isActive || !Array.isArray(course.groupIds) || !course.groupIds.includes(student.groupId)) {
+    let enrolled = Array.isArray(course.groupIds) && course.groupIds.includes(student.groupId);
+    if (!enrolled && course.professorId !== actor.uid) {
+      const tt = await adminDb.collection('timetable_entries')
+        .where('professorId', '==', actor.uid).get();
+      enrolled = tt.docs.some((d) => d.data().courseId === courseId && d.data().groupId === student.groupId);
+    }
+    if (!student.isActive || !enrolled) {
       res.status(403).json({ error: 'NOT_ENROLLED', message: 'Student is not enrolled in this course.' });
       return;
     }
@@ -130,16 +143,27 @@ gradesRouter.get('/grades/students', requireRole('professor', 'admin'), async (r
   try {
     const actor = req.actor!;
     let coursesSnap;
+    const taughtGroupCourses = new Map<string, string[]>();
     if (actor.role === 'professor') {
       coursesSnap = await adminDb
         .collection('courses')
         .where('professorId', '==', actor.uid)
         .where('isActive', '==', true)
         .get();
+      const tt = await adminDb.collection('timetable_entries')
+        .where('professorId', '==', actor.uid).get();
+      for (const d of tt.docs) {
+        const gid = String(d.data().groupId ?? '');
+        const cid = String(d.data().courseId ?? '');
+        if (!gid || !cid) continue;
+        const list = taughtGroupCourses.get(gid) ?? [];
+        if (!list.includes(cid)) list.push(cid);
+        taughtGroupCourses.set(gid, list);
+      }
     } else {
       coursesSnap = await adminDb.collection('courses').where('isActive', '==', true).get();
     }
-    const groupToCourses = new Map<string, string[]>();
+    const groupToCourses = new Map<string, string[]>(taughtGroupCourses);
     for (const doc of coursesSnap.docs) {
       const c = doc.data();
       for (const gid of (c.groupIds as string[] ?? [])) {

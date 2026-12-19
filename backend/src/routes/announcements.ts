@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { adminDb } from '../config/firebase.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { writeAuditLog } from '../services/audit.js';
+import { notifyUsers } from './notifications.js';
 
 export const announcementsRouter = Router();
 
@@ -49,6 +50,35 @@ function toJson(id: string, d: FirebaseFirestore.DocumentData) {
   };
 }
 
+// Notify targeted active students+professors (deep-links to the annonce).
+async function notifyAnnouncement(id: string, a: {
+  titleAr: string; bodyAr: string; targetScope: string; targetIds: string[];
+}): Promise<void> {
+  try {
+    const snap = await adminDb.collection('users').where('isActive', '==', true).get();
+    const uids = snap.docs
+      .filter((d) => {
+        const u = d.data();
+        if (u.role !== 'student' && u.role !== 'professor') return false;
+        return isTargeted(
+          { targetScope: a.targetScope, targetIds: a.targetIds } as ReturnType<typeof toJson>,
+          u.role as string,
+          (u.departmentId as string) ?? null,
+          (u.groupId as string) ?? null,
+        );
+      })
+      .map((d) => d.id);
+    await notifyUsers(uids, {
+      title: a.titleAr,
+      body: a.bodyAr,
+      type: 'announcement',
+      data: { announcementId: id },
+    });
+  } catch (err) {
+    console.error('[announcements] notify failed:', err);
+  }
+}
+
 function isTargeted(
   a: ReturnType<typeof toJson>,
   role: string,
@@ -61,8 +91,8 @@ function isTargeted(
   return false;
 }
 
-// POST /api/announcements — admin only
-announcementsRouter.post('/announcements', requireRole('admin'), async (req, res, next) => {
+// POST /api/announcements — admin (any target) or professor (own classes only)
+announcementsRouter.post('/announcements', requireRole('admin', 'professor'), async (req, res, next) => {
   try {
     const parsed = CreateAnnouncementSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -75,6 +105,20 @@ announcementsRouter.post('/announcements', requireRole('admin'), async (req, res
       return;
     }
     const actor = req.actor!;
+    if (actor.role === 'professor') {
+      // A professor announces only to his own classes (timetable groups).
+      if (targetScope !== 'group' || targetIds.length === 0) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Professors announce to their own classes only.' });
+        return;
+      }
+      const tt = await adminDb.collection('timetable_entries')
+        .where('professorId', '==', actor.uid).get();
+      const own = new Set(tt.docs.map((d) => String(d.data().groupId ?? '')));
+      if (targetIds.some((g) => !own.has(g))) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'You can only announce to your own classes.' });
+        return;
+      }
+    }
     const ref = adminDb.collection('announcements').doc();
     const now = FieldValue.serverTimestamp();
     await ref.set({
@@ -93,6 +137,14 @@ announcementsRouter.post('/announcements', requireRole('admin'), async (req, res
       targetId: ref.id,
       summary: `Created announcement "${parsed.data.titleFr}" (${targetScope}).`,
     });
+    if (parsed.data.published) {
+      await notifyAnnouncement(ref.id, {
+        titleAr: parsed.data.titleAr,
+        bodyAr: parsed.data.bodyAr,
+        targetScope,
+        targetIds,
+      });
+    }
     const snap = await ref.get();
     res.status(201).json({ announcement: toJson(ref.id, snap.data()!) });
   } catch (err) {
@@ -118,6 +170,7 @@ announcementsRouter.get('/announcements', async (req, res, next) => {
     const snap = await col.where('published', '==', true).orderBy('createdAt', 'desc').limit(50).get();
     const all = snap.docs.map((d) => toJson(d.id, d.data()));
     const visible = all.filter((a) =>
+      a.createdByUid === actor.uid ||
       isTargeted(a, actor.role, actor.departmentId ?? null, actor.groupId ?? null),
     );
     res.json({ announcements: visible });
@@ -149,6 +202,15 @@ for (const [path, value, action] of [
         targetId: ref.id,
         summary: `${value ? 'Published' : 'Unpublished'} announcement ${ref.id}.`,
       });
+      if (value && snap.data()?.published !== true) {
+        const d = snap.data()!;
+        await notifyAnnouncement(ref.id, {
+          titleAr: d.titleAr as string,
+          bodyAr: d.bodyAr as string,
+          targetScope: d.targetScope as string,
+          targetIds: (d.targetIds as string[]) ?? [],
+        });
+      }
       res.json({ ok: true });
     } catch (err) {
       next(err);

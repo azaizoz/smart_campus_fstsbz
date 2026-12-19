@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app.dart';
 import 'core/config/app_config.dart';
+import 'features/pomodoro/music_audio_handler.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -14,6 +15,17 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Weak-phone guard: cap decoded-image memory (club covers are
+  // data URLs, album art comes from MediaStore). Default cache can
+  // grow to 100MB+, which pushes low-RAM phones to kill the app.
+  PaintingBinding.instance.imageCache.maximumSize = 200;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
+
+  // Android media session for local music: notification and
+  // lock-screen play/pause/next/previous + background playback.
+  // Failure only loses the notification, never blocks startup.
+  await initMusicAudioHandler();
 
   await Firebase.initializeApp(
     options: const FirebaseOptions(

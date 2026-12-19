@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../core/contracts/models.dart';
 import '../features/attendance/qr_generator_screen.dart';
 import '../features/attendance/qr_scanner_screen.dart';
+import '../features/attendance/presence_screen.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/auth/login_screen.dart';
 import '../features/grades/grades_screen.dart';
@@ -10,33 +11,84 @@ import '../features/matieres/matieres_screen.dart';
 import '../features/matieres/matiere_detail_screen.dart';
 import '../features/ftouri/ftouri_screen.dart';
 import '../features/announcements/announcements_screen.dart';
+import '../features/chatbot/chatbot_provider.dart';
 import '../features/chatbot/chatbot_screen.dart';
+import '../features/cours/pdf_viewer_screen.dart';
 import '../features/reminders/reminders_screen.dart';
 import '../features/rooms/rooms_free_screen.dart';
 import '../features/support/support_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/exams/exams_screen.dart';
 import '../features/clubs/clubs_screen.dart';
+import '../features/clubs/club_detail_screen.dart';
+import '../features/clubs/club_edit_screen.dart';
+import '../features/clubs/club_admin_plus_screen.dart';
+import '../features/clubs/club_publish_screen.dart';
+import '../features/clubs/club_publication_screen.dart';
+import '../features/notifications/notification_router.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/outbox/outbox_screen.dart';
 import '../features/timetable/timetable_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/plus/plus_screen.dart';
+import '../features/pomodoro/pomodoro_screen.dart';
 import '../features/plus/settings_screen.dart';
+import '../features/professor/prof_sheets.dart';
+import '../features/professor/professor_screens.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authProvider);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/accueil',
     redirect: (context, state) {
-      final loggingIn = state.matchedLocation == '/login' || state.matchedLocation == '/register';
+      final loggingIn = state.matchedLocation == '/login' ||
+          state.matchedLocation == '/register';
       if (!authState.isAuthenticated) {
         return loggingIn ? null : '/login';
       }
       if (loggingIn) {
-        return '/accueil';
+        return authState.profile?.role == 'club_admin' ? '/clubs' : '/accueil';
+      }
+      // A club_admin lives in a completely separate space: clubs list,
+      // own club page/edit, own Plus page, settings, assistant.
+      // Student screens (Accueil/Emploi/Notes/Ftouri/Plus étudiant…)
+      // are unreachable for this role.
+      final loc = state.matchedLocation;
+      if (authState.profile?.role == 'club_admin') {
+        final allowed = loc == '/clubs' ||
+            loc.startsWith('/clubs/') ||
+            loc == '/club-plus' ||
+            loc == '/settings' ||
+            loc == '/chatbot';
+        if (!allowed) return loc == '/plus' ? '/club-plus' : '/clubs';
+      } else if (loc == '/club-plus') {
+        return '/plus';
+      }
+      // Professor space is separate too: no student Notes / Ma présence /
+      // AI compagnon / student widgets; students cannot open prof pages.
+      final role = authState.profile?.role;
+      if (role == 'professor') {
+        const blocked = [
+          '/matieres',
+          '/grades',
+          '/presence',
+          '/chatbot',
+          '/reminders',
+          '/support',
+          '/attendance/scan',
+          '/rooms/free',
+        ];
+        if (blocked.any((b) => loc == b || loc.startsWith('$b/'))) {
+          return '/accueil';
+        }
+      } else if (role == 'student') {
+        if (loc == '/classes' ||
+            loc == '/mes-cours' ||
+            loc.startsWith('/professeur')) {
+          return '/accueil';
+        }
       }
       return null;
     },
@@ -47,11 +99,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/accueil',
-        builder: (context, state) => const AccueilScreen(),
+        builder: (context, state) =>
+            ref.read(authProvider).profile?.role == 'professor'
+                ? const ProfHomeScreen()
+                : const AccueilScreen(),
       ),
       GoRoute(
         path: '/timetable',
-        builder: (context, state) => const TimetableScreen(),
+        builder: (context, state) =>
+            ref.read(authProvider).profile?.role == 'professor'
+                ? ProfEmploiScreen(
+                    initialDay:
+                        int.tryParse(state.uri.queryParameters['day'] ?? ''),
+                    initialTab:
+                        state.uri.queryParameters['tab'] == 'devoirs' ? 1 : 0,
+                  )
+                : TimetableScreen(
+                    initialDay:
+                        int.tryParse(state.uri.queryParameters['day'] ?? ''),
+                  ),
       ),
       GoRoute(
         path: '/grades',
@@ -73,7 +139,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/announcements',
-        builder: (context, state) => const AnnouncementsScreen(),
+        builder: (context, state) => AnnouncementsScreen(
+          highlightId: state.uri.queryParameters['id'],
+        ),
       ),
       GoRoute(
         path: '/rooms/free',
@@ -81,7 +149,39 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/chatbot',
-        builder: (context, state) => const ChatbotScreen(),
+        builder: (context, state) => ChatbotScreen(
+          scope: ChatScope(
+            courseId: state.uri.queryParameters['courseId'],
+            pdfId: state.uri.queryParameters['pdfId'],
+            pdfTitle: state.uri.queryParameters['pdfTitle'],
+            courseTitle: state.uri.queryParameters['courseTitle'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/mes-cours',
+        builder: (context, state) => const ProfCoursScreen(),
+      ),
+      GoRoute(
+        path: '/classes',
+        builder: (context, state) => ProfClassesScreen(
+          initialEntryId: state.uri.queryParameters['entry'],
+          initialDate: state.uri.queryParameters['date'],
+        ),
+      ),
+      GoRoute(
+        path: '/professeur/notes',
+        builder: (context, state) => const ProfGradesScreen(),
+      ),
+      GoRoute(
+        path: '/cours/view',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, String>?;
+          return PdfViewerScreen(
+            filePath: extra?['path'] ?? '',
+            title: extra?['title'] ?? 'Cours',
+          );
+        },
       ),
       GoRoute(
         path: '/reminders',
@@ -89,7 +189,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/support',
-        builder: (context, state) => const SupportScreen(),
+        builder: (context, state) => SupportScreen(
+          highlightTicketId: state.uri.queryParameters['ticketId'],
+        ),
       ),
       GoRoute(
         path: '/profile',
@@ -105,7 +207,37 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/clubs',
-        builder: (context, state) => const ClubsScreen(),
+        builder: (context, state) => ClubsScreen(
+          initialTab: state.uri.queryParameters['tab'] == 'actualites' ? 1 : 0,
+        ),
+      ),
+      GoRoute(
+        path: '/clubs/publications/:id',
+        builder: (context, state) => ClubPublicationScreen(
+          publicationId: state.pathParameters['id'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/clubs/:id',
+        builder: (context, state) =>
+            ClubDetailScreen(clubId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/clubs/:id/publish',
+        builder: (context, state) =>
+            ClubPublishScreen(clubId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/clubs/:id/publish/:pubId',
+        builder: (context, state) => ClubPublishScreen(
+          clubId: state.pathParameters['id'] ?? '',
+          publicationId: state.pathParameters['pubId'],
+        ),
+      ),
+      GoRoute(
+        path: '/clubs/:id/edit',
+        builder: (context, state) =>
+            ClubEditScreen(clubId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: '/outbox',
@@ -113,7 +245,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/plus',
-        builder: (context, state) => const PlusScreen(),
+        builder: (context, state) =>
+            ref.read(authProvider).profile?.role == 'professor'
+                ? const ProfPlusScreen()
+                : const PlusScreen(),
+      ),
+      GoRoute(
+        path: '/pomodoro',
+        builder: (context, state) => PomodoroScreen(
+          professorMode: ref.read(authProvider).profile?.role == 'professor',
+          initialPage: state.uri.queryParameters['tab'] == 'musique' ? 1 : 0,
+        ),
+      ),
+      GoRoute(
+        path: '/club-plus',
+        builder: (context, state) => const ClubAdminPlusScreen(),
       ),
       GoRoute(
         path: '/settings',
@@ -122,6 +268,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/presence',
+        builder: (context, state) => const PresenceScreen(),
       ),
       GoRoute(
         path: '/attendance/scan',
@@ -137,4 +287,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  // Push taps navigate through here (queued until authenticated).
+  notificationNavigator = (route) {
+    if (authState.isAuthenticated) {
+      router.push(route);
+    } else {
+      queueNotificationRoute(route);
+    }
+  };
+  if (authState.isAuthenticated) {
+    Future.microtask(flushPendingNotificationRoute);
+  }
+  return router;
 });
