@@ -57,8 +57,8 @@ Widget clubMemberRoleBadge(String role, bool isAr, bool isDark) {
     'secretaire' => (AppColors.pink, AppColors.ink),
     'tresorier' => (AppColors.yellow, AppColors.ink),
     _ => isDark
-        ? (const Color(0xFF26262A), AppColors.cream)
-        : (const Color(0xFFE4E5E8), AppColors.ink),
+        ? (const Color(0xFF3A3542), AppColors.cream)
+        : (const Color(0xFFE8DFC8), AppColors.ink),
   };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -141,7 +141,7 @@ Widget _initialTile(String label) {
     alignment: Alignment.center,
     child: Text(
       initial,
-      style: TextStyle(
+      style: const TextStyle(
         color: AppColors.lime,
         fontSize: 28,
         fontWeight: FontWeight.bold,
@@ -161,7 +161,7 @@ Widget clubProfileAvatar(Club club, {double size = 84}) {
       width: size,
       height: size,
       decoration:
-          BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
+          const BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
       alignment: Alignment.center,
       child: Text(
         initial,
@@ -228,14 +228,14 @@ String clubPublicationTypeLabel(String type, bool isAr) {
 Widget clubPublicationTypeBadge(String type, bool isAr, bool isDark) {
   final (background, foreground) = switch (type) {
     'evenement' => isDark
-        ? (const Color(0xFF26262A), AppColors.lime)
-        : (const Color(0xFFDFF5EE), const Color(0xFF06735A)),
+        ? (const Color(0xFF2A3A12), AppColors.lime)
+        : (const Color(0xFFE7F6C9), const Color(0xFF4D7C0F)),
     'recrutement' => isDark
         ? (const Color(0xFF17394A), AppColors.tealLight)
-        : (const Color(0xFFEFEFF1), AppColors.teal),
+        : (const Color(0xFFD9EAF5), AppColors.teal),
     _ => isDark
-        ? (const Color(0xFF26262A), AppColors.pink)
-        : (const Color(0xFFEFEFF1), const Color(0xFFB83A78)),
+        ? (const Color(0xFF4A2438), AppColors.pink)
+        : (const Color(0xFFF9DCEB), const Color(0xFFB83A78)),
   };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -285,7 +285,7 @@ Widget clubPublicationAvatar(ClubPublication pub, {double size = 44}) {
       width: size,
       height: size,
       decoration:
-          BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
+          const BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
       alignment: Alignment.center,
       child: Text(
         initial,
@@ -335,7 +335,7 @@ class ClubPublicationCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
     final pub = publication;
 
@@ -439,7 +439,7 @@ class ClubPublicationCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.event_outlined,
+                          const Icon(Icons.event_outlined,
                               size: 17, color: AppColors.teal),
                           const SizedBox(width: 5),
                           Text(pub.eventDate!,
@@ -450,7 +450,7 @@ class ClubPublicationCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.place_outlined,
+                          const Icon(Icons.place_outlined,
                               size: 17, color: AppColors.teal),
                           const SizedBox(width: 5),
                           Text(pub.lieu!,
@@ -471,7 +471,7 @@ class ClubPublicationCard extends StatelessWidget {
                     children: [
                       Text(
                         isAr ? 'شوف النادي' : 'Voir le club',
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: AppColors.teal,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,

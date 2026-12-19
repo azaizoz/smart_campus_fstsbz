@@ -36,7 +36,7 @@ class MatiereDetailScreen extends ConsumerWidget {
         appBar: AppBar(
           title: Text(isAr ? 'المادة' : 'Matière'),
         ),
-        bottomNavigationBar: const AppBottomNav(current: AppTab.notes),
+        bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
         body: Center(
           child: Text(isAr ? 'المادة غير موجودة' : 'Matière introuvable'),
         ),
@@ -57,7 +57,7 @@ class MatiereDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
       ),
-      bottomNavigationBar: const AppBottomNav(current: AppTab.notes),
+      bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

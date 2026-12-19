@@ -12,15 +12,6 @@ Built for the **IZ Academy hackathon (5–6 December 2026)**, then extended
 with a full V2: course PDFs with an AI companion, real clubs, Pomodoro with
 music, Android home-screen widgets and a dedicated professor interface.
 
-**Design V3 « Campus OS »** (student app, v1.3.0): porcelain/ink palette
-with five user-selectable primary themes in Paramètres (royal blue,
-emerald, crimson, burnt orange, violet — persisted per account/device,
-light/noir independent), MC logo stroke-draw splash (500 ms), Spotify-style
-floating liquid-glass bottom bar (Accueil · Emploi · Notes · Clubs ·
-Focus · Plus) with a glass mini-player, black QR « Présence » button only
-at the top of Accueil, clear glass icon tiles and light animations
-(BlurFade, border beam, shimmer) budgeted for 60/90/120 Hz.
-
 - 📱 **Mobile app (Android, Flutter)** — separate interfaces per role:
   student, professor, club admin
 - 🖥️ **Admin / Professor dashboard (web, React)** — administration and professors

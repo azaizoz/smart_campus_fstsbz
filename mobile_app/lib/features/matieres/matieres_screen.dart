@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../core/widgets/v3_widgets.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../auth/auth_provider.dart';
 import '../grades/grades_provider.dart';
@@ -60,15 +59,14 @@ class MatieresScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
     final month = DateTime.now().month;
     final semester = (month >= 9 || month == 1) ? 1 : 2;
     final mention = _mention(generalAverage, isAr);
 
     return Scaffold(
-      extendBody: true,
-      bottomNavigationBar: const AppBottomNav(current: AppTab.notes),
+      bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => _reload(ref),
@@ -85,7 +83,7 @@ class MatieresScreen extends ConsumerWidget {
                 return LoadErrorView(onRetry: () => _reload(ref));
               }
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 children: [
                   Text(
                     isAr ? 'نتائجي' : 'Mes notes',
@@ -106,100 +104,100 @@ class MatieresScreen extends ConsumerWidget {
                         const TextStyle(color: AppColors.muted, fontSize: 14),
                   ),
                   const SizedBox(height: 20),
-                  BlurFade(
-                    index: 0,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.noir,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: AppColors.lineDark),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: Stack(
-                          children: [
-                            Positioned(
-                              top: -14,
-                              right: -14,
-                              child: Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: AppColors.lime.withValues(alpha: 0.25),
-                                  shape: BoxShape.circle,
-                                ),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.teal,
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.lime,
+                          offset: Offset(5, 5),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: -14,
+                            right: -14,
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: AppColors.pink,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(22, 20, 22, 22),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isAr ? 'المعدل العام' : 'MOYENNE GÉNÉRALE',
-                                    style: const TextStyle(
-                                      color: AppColors.cream,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.6,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isAr
+                                      ? 'المعدل العام'
+                                      : 'MOYENNE GÉNÉRALE',
+                                  style: const TextStyle(
+                                    color: AppColors.cream,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Text(
+                                      _fmt(generalAverage),
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 46,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.baseline,
-                                    textBaseline: TextBaseline.alphabetic,
-                                    children: [
-                                      Text(
-                                        _fmt(generalAverage),
-                                        textDirection: TextDirection.ltr,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 46,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      const Text(
-                                        '/ 20',
-                                        textDirection: TextDirection.ltr,
-                                        style: TextStyle(
-                                          color: AppColors.cream,
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (mention != null) ...[
-                                    const SizedBox(height: 12),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 7),
-                                      decoration: BoxDecoration(
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border: Border.all(
-                                            color: AppColors.lime
-                                                .withValues(alpha: 0.6),
-                                            width: 1.5),
-                                      ),
-                                      child: Text(
-                                        mention,
-                                        style: TextStyle(
-                                          color: AppColors.lime,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                        ),
+                                    const SizedBox(width: 6),
+                                    const Text(
+                                      '/ 20',
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: AppColors.cream,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],
+                                ),
+                                if (mention != null) ...[
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                          color: AppColors.lime, width: 1.5),
+                                    ),
+                                    child: Text(
+                                      mention,
+                                      style: const TextStyle(
+                                        color: AppColors.lime,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
                                 ],
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -278,11 +276,13 @@ class MatieresScreen extends ConsumerWidget {
                                       Row(
                                         children: [
                                           const Icon(Icons.person_outline,
-                                              size: 15, color: AppColors.muted),
+                                              size: 15,
+                                              color: AppColors.muted),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
-                                              isAr && m.professorAr.isNotEmpty
+                                              isAr &&
+                                                      m.professorAr.isNotEmpty
                                                   ? m.professorAr
                                                   : m.professorFr,
                                               style: const TextStyle(

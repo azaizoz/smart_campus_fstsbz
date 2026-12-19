@@ -269,7 +269,7 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     final club = profile?.clubId == null
@@ -346,25 +346,25 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: AppColors.muted, size: 22),
+              const Icon(Icons.chevron_right, color: AppColors.muted, size: 22),
             ],
           ),
         ),
       );
     }
 
-    const tileYellow = Color(0xFFFEF3C7);
-    const tileLime = Color(0xFFDFF5EE);
-    const tilePink = Color(0xFFEFEFF1);
-    const tileBlue = Color(0xFFEFEFF1);
+    const tileYellow = Color(0xFFFFEFC2);
+    const tileLime = Color(0xFFE7F6C9);
+    const tilePink = Color(0xFFF9DCEB);
+    const tileBlue = Color(0xFFD9EAF5);
     // ألوان avatars الأعضاء كيف الـ maquette
-    final avatarColors = <(Color, Color)>[
+    const avatarColors = <(Color, Color)>[
       (AppColors.teal, AppColors.lime),
       (AppColors.pink, AppColors.ink),
       (AppColors.yellow, AppColors.ink),
       (AppColors.lime, AppColors.ink),
-      (Color(0xFFE4E5E8), AppColors.ink),
-      (Color(0xFFEFEFF1), AppColors.ink),
+      (Color(0xFFE8DFC8), AppColors.ink),
+      (Color(0xFFD9EAF5), AppColors.ink),
     ];
 
     return Scaffold(
@@ -387,7 +387,7 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
                 Container(
                   width: 9,
                   height: 9,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppColors.lime,
                     shape: BoxShape.circle,
                   ),
@@ -691,7 +691,7 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: isDark
-                        ? const Color(0xFF26262A)
+                        ? const Color(0xFF4A2438)
                         : const Color(0xFFF3C6DC),
                     width: 1.5,
                   ),
@@ -699,7 +699,7 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.logout,
                       color: AppColors.pink,
                       size: 20,
@@ -707,7 +707,7 @@ class _ClubAdminPlusScreenState extends ConsumerState<ClubAdminPlusScreen> {
                     const SizedBox(width: 10),
                     Text(
                       isAr ? 'تسجيل الخروج' : 'Se déconnecter',
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: AppColors.pink,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

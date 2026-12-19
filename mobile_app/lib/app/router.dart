@@ -31,8 +31,8 @@ import '../features/auth/register_screen.dart';
 import '../features/outbox/outbox_screen.dart';
 import '../features/timetable/timetable_screen.dart';
 import '../features/home/home_screen.dart';
-import '../features/pomodoro/pomodoro_screen.dart';
 import '../features/plus/plus_screen.dart';
+import '../features/pomodoro/pomodoro_screen.dart';
 import '../features/plus/settings_screen.dart';
 import '../features/professor/prof_sheets.dart';
 import '../features/professor/professor_screens.dart';
@@ -64,7 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             loc == '/chatbot';
         if (!allowed) return loc == '/plus' ? '/club-plus' : '/clubs';
       } else if (loc == '/club-plus') {
-        return '/accueil';
+        return '/plus';
       }
       // Professor space is separate too: no student Notes / Ma présence /
       // AI compagnon / student widgets; students cannot open prof pages.
