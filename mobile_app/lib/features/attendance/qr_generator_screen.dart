@@ -128,7 +128,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     BoxDecoration cardDecoration() => BoxDecoration(
@@ -243,7 +243,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: const Color(0xFFE8DFC8)),
+                          border: Border.all(color: const Color(0xFFE4E5E8)),
                         ),
                         child: Stack(
                           alignment: Alignment.center,
@@ -253,7 +253,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                               version: QrVersions.auto,
                               size: 240,
                               errorCorrectionLevel: QrErrorCorrectLevel.Q,
-                              eyeStyle: const QrEyeStyle(
+                              eyeStyle: QrEyeStyle(
                                 eyeShape: QrEyeShape.square,
                                 color: AppColors.teal,
                               ),
@@ -310,10 +310,10 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                         value: _secondsLeft / 60,
                         minHeight: 7,
                         backgroundColor: isDark
-                            ? const Color(0xFF3A3542)
-                            : const Color(0xFFDCE9F2),
+                            ? const Color(0xFF26262A)
+                            : const Color(0xFFEFEFF1),
                         valueColor:
-                            const AlwaysStoppedAnimation<Color>(AppColors.lime),
+                            AlwaysStoppedAnimation<Color>(AppColors.lime),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -369,7 +369,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                           decoration: BoxDecoration(
                             color: isDark
                                 ? AppColors.lime
-                                : const Color(0xFFE7F6C9),
+                                : const Color(0xFFDFF5EE),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Icon(Icons.check,

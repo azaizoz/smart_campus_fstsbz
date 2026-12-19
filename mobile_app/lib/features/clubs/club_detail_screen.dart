@@ -26,7 +26,7 @@ class ClubDetailScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     Club? club;
@@ -94,7 +94,7 @@ class ClubDetailScreen extends ConsumerWidget {
               background: c.coverUrl.isNotEmpty
                   ? clubImage(c.coverUrl, fallbackLabel: c.nameFr)
                   : Container(
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [AppColors.teal, Color(0xFF0F4C68)],
                           begin: Alignment.topLeft,
@@ -142,7 +142,7 @@ class ClubDetailScreen extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 color: isDark
                                     ? const Color(0xFF17394A)
-                                    : const Color(0xFFD9EAF5),
+                                    : const Color(0xFFEFEFF1),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(clubCategoryLabel(c.category, isAr),
@@ -237,7 +237,7 @@ class ClubDetailScreen extends ConsumerWidget {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.event_outlined,
+                                  Icon(Icons.event_outlined,
                                       color: AppColors.teal),
                                   const SizedBox(width: 10),
                                   Expanded(

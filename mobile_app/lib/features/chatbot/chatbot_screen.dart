@@ -320,7 +320,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           children: [
             Stack(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 20,
                   backgroundColor: AppColors.teal,
                   child: Icon(Icons.smart_toy_outlined,
@@ -435,7 +435,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     decoration: BoxDecoration(
                       color: isDark
                           ? AppColors.darkSurface
-                          : const Color(0xFFF9DCEB),
+                          : const Color(0xFFEFEFF1),
                       border: Border.all(color: AppColors.pink),
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -509,8 +509,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: isDark
-                              ? const Color(0xFF3A3542)
-                              : const Color(0xFFE8DFC8),
+                              ? const Color(0xFF26262A)
+                              : const Color(0xFFE4E5E8),
                         ),
                       ),
                       child: Directionality(
@@ -542,7 +542,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                         ? AppColors.pink
                         : (isDark
                             ? AppColors.darkSurface
-                            : const Color(0xFFFFEFC2)),
+                            : const Color(0xFFFEF3C7)),
                     shape: const CircleBorder(),
                     child: IconButton(
                       tooltip: isAr ? 'احكي بالميكرو' : 'Parler au micro',
@@ -612,13 +612,13 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : const Color(0xFFD6EAF3),
+        color: isDark ? AppColors.darkSurface : const Color(0xFFDBEAFE),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.picture_as_pdf, size: 16, color: AppColors.teal),
+          Icon(Icons.picture_as_pdf, size: 16, color: AppColors.teal),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -697,7 +697,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             ? null
             : Border.all(
                 color:
-                    isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+                    isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
               ),
       ),
       child: Column(
@@ -710,7 +710,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color:
-                    isDark ? const Color(0xFF3A3542) : const Color(0xFFE7F6C9),
+                    isDark ? const Color(0xFF26262A) : const Color(0xFFDFF5EE),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
@@ -732,7 +732,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 'ar' => 'شرح عام، ليس من الدرس',
                 _ => 'شرح عام، موش من الدرس',
               },
-              isDark ? const Color(0xFF3A3542) : const Color(0xFFFFEFC2),
+              isDark ? const Color(0xFF26262A) : const Color(0xFFFEF3C7),
               isDark ? AppColors.yellow : AppColors.ink,
             ),
           ],
@@ -740,7 +740,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             const SizedBox(height: 8),
             _tagChip(
               isAr ? 'من درس الأستاذ' : 'Depuis le cours du professeur',
-              isDark ? const Color(0xFF3A3542) : const Color(0xFFE7F6C9),
+              isDark ? const Color(0xFF26262A) : const Color(0xFFDFF5EE),
               isDark ? AppColors.lime : AppColors.ink,
             ),
           ],
@@ -750,14 +750,14 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 color:
-                    isDark ? const Color(0xFF2E3A1E) : const Color(0xFFE7F6C9),
+                    isDark ? const Color(0xFF2E3A1E) : const Color(0xFFDFF5EE),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppColors.lime),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.alarm_on_outlined,
+                  Icon(Icons.alarm_on_outlined,
                       size: 18, color: AppColors.teal),
                   const SizedBox(width: 8),
                   Flexible(
@@ -857,7 +857,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 8),
           child: CircleAvatar(
             radius: 15,
@@ -976,10 +976,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             ActionChip(
               label: Text(chip),
               backgroundColor:
-                  isDark ? AppColors.darkSurface : const Color(0xFFFFEFC2),
+                  isDark ? AppColors.darkSurface : const Color(0xFFFEF3C7),
               side: BorderSide(
                 color:
-                    isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+                    isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
               ),
               labelStyle:
                   TextStyle(color: isDark ? AppColors.cream : AppColors.ink),
@@ -1055,7 +1055,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : const Color(0xFFD6EAF3),
+        color: isDark ? AppColors.darkSurface : const Color(0xFFDBEAFE),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppColors.teal, width: 1.2),
       ),
@@ -1066,7 +1066,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.wb_sunny_outlined, color: AppColors.teal),
+                Icon(Icons.wb_sunny_outlined, color: AppColors.teal),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(greeting,
@@ -1142,7 +1142,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   ActionChip(
                     label: Text(label),
                     backgroundColor:
-                        isDark ? const Color(0xFF3A3542) : AppColors.yellow,
+                        isDark ? const Color(0xFF26262A) : AppColors.yellow,
                     side: BorderSide.none,
                     labelStyle: TextStyle(
                         color: isDark ? AppColors.cream : AppColors.ink,
@@ -1182,7 +1182,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : const Color(0xFFF9DCEB),
+        color: isDark ? AppColors.darkSurface : const Color(0xFFEFEFF1),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppColors.pink, width: 1.2),
       ),
@@ -1193,7 +1193,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.warning_amber_outlined, color: AppColors.pink),
+                Icon(Icons.warning_amber_outlined, color: AppColors.pink),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1242,7 +1242,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             color: isDark ? AppColors.darkSurface : Colors.white,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+              color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
             ),
           ),
           child: InkWell(
@@ -1400,7 +1400,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.quiz_outlined, color: AppColors.teal),
+              Icon(Icons.quiz_outlined, color: AppColors.teal),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1491,10 +1491,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: bg ??
-                (isDark ? const Color(0xFF3A3542) : const Color(0xFFFFF4E0)),
+                (isDark ? const Color(0xFF26262A) : const Color(0xFFF7F7F8)),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+              color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
             ),
           ),
           child: Row(
@@ -1594,7 +1594,7 @@ class _GradeCalculatorState extends State<_GradeCalculator> {
           children: [
             Row(
               children: [
-                const Icon(Icons.calculate_outlined, color: AppColors.teal),
+                Icon(Icons.calculate_outlined, color: AppColors.teal),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1683,8 +1683,8 @@ class _GradeCalculatorState extends State<_GradeCalculator> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: widget.isDark
-                    ? const Color(0xFF3A3542)
-                    : const Color(0xFFFFEFC2),
+                    ? const Color(0xFF26262A)
+                    : const Color(0xFFFEF3C7),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
@@ -1755,7 +1755,7 @@ class _TypingDotsState extends State<_TypingDots>
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
         ),
       ),
       child: AnimatedBuilder(
@@ -1771,7 +1771,7 @@ class _TypingDotsState extends State<_TypingDots>
                 child: Container(
                   width: 8,
                   height: 8,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.teal,
                     shape: BoxShape.circle,
                   ),

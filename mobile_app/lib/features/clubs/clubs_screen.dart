@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../auth/auth_provider.dart';
 import 'club_widgets.dart';
@@ -122,7 +123,7 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     var clubs = state.clubs.where((c) {
@@ -140,7 +141,11 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
       return (bOwn - aOwn) * 2 + (_b2i(b.isMember) - _b2i(a.isMember));
     });
 
+    final isStudent = profile?.role == 'student';
     return Scaffold(
+      extendBody: isStudent,
+      bottomNavigationBar:
+          isStudent ? const AppBottomNav(current: AppTab.clubs) : null,
       appBar: AppBar(
         title: Text(isAr ? 'النوادي' : 'Clubs'),
         actions: [
@@ -174,7 +179,7 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
               );
             }
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, isStudent ? 150 : 24),
               children: [
                 // Onglets Clubs | Actualités (preview design)
                 Container(
@@ -406,23 +411,23 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
                                 clubCategoryLabel(club.category, isAr),
                                 isDark
                                     ? const Color(0xFF17394A)
-                                    : const Color(0xFFD9EAF5),
+                                    : const Color(0xFFEFEFF1),
                                 isDark ? AppColors.tealLight : AppColors.teal),
                             if (club.isMember)
                               _badge(
                                   isAr ? 'عضو ✓' : 'Membre ✓',
                                   isDark
-                                      ? const Color(0xFF2A3A12)
-                                      : const Color(0xFFE7F6C9),
+                                      ? const Color(0xFF26262A)
+                                      : const Color(0xFFDFF5EE),
                                   isDark
                                       ? AppColors.lime
-                                      : const Color(0xFF4D7C0F)),
+                                      : const Color(0xFF06735A)),
                             if (!club.isActive)
                               _badge(
                                   isAr ? 'غير نشط' : 'Inactif',
                                   isDark
-                                      ? const Color(0xFF4A2438)
-                                      : const Color(0xFFF9DCEB),
+                                      ? const Color(0xFF26262A)
+                                      : const Color(0xFFEFEFF1),
                                   AppColors.pink),
                           ],
                         ),

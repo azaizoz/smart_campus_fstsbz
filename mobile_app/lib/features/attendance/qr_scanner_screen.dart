@@ -130,7 +130,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     BoxDecoration cardDecoration() => BoxDecoration(
@@ -163,7 +163,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.lime : const Color(0xFFE7F6C9),
+                  color: isDark ? AppColors.lime : const Color(0xFFDFF5EE),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(Icons.check, color: AppColors.ink, size: 26),
@@ -233,8 +233,8 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
               height: 52,
               decoration: BoxDecoration(
                 color: isWarning
-                    ? (isDark ? AppColors.yellow : const Color(0xFFFFEFC2))
-                    : (isDark ? AppColors.pink : const Color(0xFFF9DCEB)),
+                    ? (isDark ? AppColors.yellow : const Color(0xFFFEF3C7))
+                    : (isDark ? AppColors.pink : const Color(0xFFEFEFF1)),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
