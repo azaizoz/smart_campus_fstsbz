@@ -226,7 +226,7 @@ class _CourseBlock extends ConsumerWidget {
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
         ),
       ),
       child: Column(
@@ -292,10 +292,10 @@ class _CourseBlock extends ConsumerWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF9DCEB),
+                        color: const Color(0xFFEFEFF1),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.picture_as_pdf,
+                      child: Icon(Icons.picture_as_pdf,
                           color: AppColors.pink, size: 22),
                     ),
                     const SizedBox(width: 10),
@@ -333,7 +333,7 @@ class _CourseBlock extends ConsumerWidget {
                     IconButton(
                       tooltip: isAr ? 'فسّخ' : 'Supprimer',
                       onPressed: () => _confirmDelete(context, ref, pdf),
-                      icon: const Icon(Icons.delete_outline,
+                      icon: Icon(Icons.delete_outline,
                           color: AppColors.pink),
                     ),
                   ],

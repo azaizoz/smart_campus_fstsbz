@@ -256,9 +256,9 @@ class _ClubEditScreenState extends ConsumerState<ClubEditScreen> {
                       child: c.coverUrl.isNotEmpty
                           ? clubImage(c.coverUrl, fallbackLabel: c.nameFr)
                           : Container(
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  colors: [AppColors.teal, Color(0xFF0F4C68)],
+                                  colors: [AppColors.teal, AppColors.tealLight],
                                 ),
                               ),
                             ),

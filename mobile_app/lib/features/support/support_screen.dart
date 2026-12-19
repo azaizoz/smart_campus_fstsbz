@@ -165,7 +165,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                     ? RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: const BorderSide(
-                            color: Color(0xFF1974A0), width: 2),
+                            color: Color(0xFF2563EB), width: 2),
                       )
                     : null,
                 child: Padding(
@@ -205,7 +205,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                             color:
                                 Theme.of(context).brightness == Brightness.dark
                                     ? const Color(0xFF2A3548)
-                                    : const Color(0xFFD9EAF5),
+                                    : const Color(0xFFEFEFF1),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -214,7 +214,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                               color: Theme.of(context).brightness ==
                                       Brightness.dark
                                   ? Colors.white
-                                  : const Color(0xFF16141A),
+                                  : const Color(0xFF14161A),
                             ),
                           ),
                         ),

@@ -200,7 +200,7 @@ class _ClubPublishScreenState extends ConsumerState<ClubPublishScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
     final borderColor =
-        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+        isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
 
     if (_isEdit) {
@@ -342,12 +342,12 @@ class _ClubPublishScreenState extends ConsumerState<ClubPublishScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.add_photo_alternate_outlined,
+                      Icon(Icons.add_photo_alternate_outlined,
                           size: 30, color: AppColors.teal),
                       const SizedBox(height: 6),
                       Text(
                         isAr ? 'زيد تصويرة' : 'Ajouter une photo',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.teal,
                           fontWeight: FontWeight.bold,
                         ),

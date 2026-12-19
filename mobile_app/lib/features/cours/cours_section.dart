@@ -141,7 +141,7 @@ class CoursSection extends ConsumerWidget {
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
         ),
       ),
       child: Column(
@@ -184,7 +184,7 @@ class CoursSection extends ConsumerWidget {
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8),
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE4E5E8),
         ),
       ),
       child: Column(
@@ -197,10 +197,10 @@ class CoursSection extends ConsumerWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF9DCEB),
+                  color: const Color(0xFFEFEFF1),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.picture_as_pdf,
+                child: Icon(Icons.picture_as_pdf,
                     color: AppColors.pink, size: 26),
               ),
               const SizedBox(width: 12),
@@ -228,7 +228,7 @@ class CoursSection extends ConsumerWidget {
                 ),
               ),
               if (downloaded)
-                const Icon(Icons.check_circle, color: AppColors.teal, size: 22),
+                Icon(Icons.check_circle, color: AppColors.teal, size: 22),
             ],
           ),
           if (!pdf.textExtracted) ...[
@@ -237,7 +237,7 @@ class CoursSection extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color:
-                    isDark ? const Color(0xFF3A3542) : const Color(0xFFFFEFC2),
+                    isDark ? const Color(0xFF26262A) : const Color(0xFFFEF3C7),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(

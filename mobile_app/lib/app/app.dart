@@ -26,6 +26,7 @@ import '../l10n/app_localizations.dart';
 import 'router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
+import '../core/widgets/mc_splash.dart';
 
 class MonCampusApp extends ConsumerStatefulWidget {
   const MonCampusApp({super.key});
@@ -37,6 +38,7 @@ class MonCampusApp extends ConsumerStatefulWidget {
 class _MonCampusAppState extends ConsumerState<MonCampusApp>
     with WidgetsBindingObserver {
   StreamSubscription<Uri?>? _widgetClicks;
+  bool _splashDone = false;
   Timer? _syncDebounce;
   String? _pendingWidgetRoute;
 
@@ -56,6 +58,8 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       // recreated so the previous account's data can never render
       // for the new one, even briefly.
       final uid = next.profile?.uid;
+      // Couleur du thème propre à ce compte (Design V3).
+      ref.read(primaryThemeProvider.notifier).loadForUser(uid);
       if (uid != lastUid) {
         final first = lastUid == null && uid != null;
         lastUid = uid;
@@ -133,8 +137,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       HomeWidgets.syncTimetable(
         entries: timetable.entries,
         cancellations: timetable.cancellations,
-        presenceByOccurrence:
-            ref.read(presenceProvider).presence.byOccurrence,
+        presenceByOccurrence: ref.read(presenceProvider).presence.byOccurrence,
         isAr: isAr,
       );
     }
@@ -166,6 +169,9 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     final locale = ref.watch(localeProvider);
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final primaryTheme = ref.watch(primaryThemeProvider);
+    // Tokens hérités (AppColors.teal/pink/lime) suivent le thème choisi.
+    AppColors.apply(primaryTheme);
 
     return MaterialApp.router(
       title: 'Mon Campus',
@@ -181,10 +187,27 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.lightFor(primaryTheme),
+      darkTheme: AppTheme.darkFor(primaryTheme),
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) {
+        // Splash MC dessiné au trait (500 ms) par-dessus l'app qui
+        // charge derrière, puis fondu de révélation.
+        return Stack(
+          children: [
+            child ?? const SizedBox.shrink(),
+            if (!_splashDone)
+              Positioned.fill(
+                child: McSplash(
+                  onDone: () {
+                    if (mounted) setState(() => _splashDone = true);
+                  },
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

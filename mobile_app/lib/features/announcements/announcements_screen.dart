@@ -72,7 +72,7 @@ class AnnouncementsScreen extends ConsumerWidget {
                       ? RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: const BorderSide(
-                              color: Color(0xFF1974A0), width: 2),
+                              color: Color(0xFF2563EB), width: 2),
                         )
                       : null,
                   child: Padding(
