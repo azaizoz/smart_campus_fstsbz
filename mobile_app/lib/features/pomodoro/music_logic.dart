@@ -332,6 +332,14 @@ enum YtSyncAction { useServer, uploadLocal }
 YtSyncAction decideYtSync({required bool serverExists, required bool dirty}) =>
     (serverExists && !dirty) ? YtSyncAction.useServer : YtSyncAction.uploadLocal;
 
+/// Union by id: server order first, then local extras. Used when
+/// local edits are dirty so neither side loses additions. A fresh
+/// install's seed list must never be merged over the account list.
+List<YtVideo> mergeYtVideos(List<YtVideo> server, List<YtVideo> local) {
+  final seen = server.map((v) => v.id).toSet();
+  return [...server, ...local.where((v) => !seen.contains(v.id))];
+}
+
 /// Parses the GET /me/youtube-list payload. Returns null when the
 /// account has no server list yet (first sync = upload local).
 List<YtVideo>? parseServerYtVideos(Map<String, dynamic> payload) {
