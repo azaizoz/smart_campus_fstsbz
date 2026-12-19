@@ -1,0 +1,1302 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/user_scope.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../auth/auth_provider.dart';
+import 'music_audio_handler.dart';
+import 'music_logic.dart';
+import 'youtube_audio.dart';
+import '../widgets/home_widgets.dart';
+import 'pomodoro_logic.dart';
+
+export 'music_logic.dart';
+export 'youtube_audio.dart'
+    show
+        YoutubeSearchResult,
+        YoutubeAudioException,
+        YoutubeAudioError,
+        youtubeAudioErrorMessage;
+
+class PomodoroState {
+  final bool loaded;
+  final PomodoroPhase phase;
+  final bool running;
+  final int remainingSeconds;
+  final int totalSeconds;
+  final int completedInCycle;
+  final PomodoroConfig config;
+  final String? matiere;
+  final FocusStats stats;
+  final bool chimeEnabled;
+
+  /// Null until checked; false means the end-of-phase notification
+  /// may arrive a little late (inexact alarm) until the student
+  /// grants the exact-alarm permission.
+  final bool? exactAlarmGranted;
+
+  /// Display / playback queue, already in the chosen sort order.
+  final List<MusicTrack> playlist;
+  final MusicSortMode sortMode;
+  final bool shuffle;
+  final MusicRepeatMode repeatMode;
+  final MusicLibraryStatus libraryStatus;
+  final int phoneTrackCount;
+  final int? currentTrackIndex;
+
+  /// Track loaded in the player (local or YouTube), if any.
+  final MusicTrack? currentTrack;
+
+  /// True while a YouTube stream is being resolved.
+  final bool musicLoading;
+
+  /// True when the current track failed to load (retry offered).
+  final bool musicLoadFailed;
+  final bool musicPlaying;
+  final Duration musicPosition;
+  final Duration musicDuration;
+  final double musicVolume;
+  final bool musicWithTimer;
+
+  /// 'rain' | 'library' | 'sea' | null
+  final String? ambientKind;
+  final bool ambientPlaying;
+  final double ambientVolume;
+
+  /// Friendly message for the UI (never a raw error).
+  final String? message;
+
+  const PomodoroState({
+    this.loaded = false,
+    this.phase = PomodoroPhase.focus,
+    this.running = false,
+    this.remainingSeconds = 25 * 60,
+    this.totalSeconds = 25 * 60,
+    this.completedInCycle = 0,
+    this.config = const PomodoroConfig(),
+    this.matiere,
+    required this.stats,
+    this.chimeEnabled = true,
+    this.exactAlarmGranted,
+    this.playlist = const [],
+    this.sortMode = MusicSortMode.newest,
+    this.shuffle = false,
+    this.repeatMode = MusicRepeatMode.off,
+    this.libraryStatus = MusicLibraryStatus.unknown,
+    this.phoneTrackCount = 0,
+    this.currentTrackIndex,
+    this.currentTrack,
+    this.musicLoading = false,
+    this.musicLoadFailed = false,
+    this.musicPlaying = false,
+    this.musicPosition = Duration.zero,
+    this.musicDuration = Duration.zero,
+    this.musicVolume = 0.8,
+    this.musicWithTimer = false,
+    this.ambientKind,
+    this.ambientPlaying = false,
+    this.ambientVolume = 0.6,
+    this.message,
+  });
+
+  double get progress =>
+      totalSeconds <= 0 ? 0 : 1 - remainingSeconds / totalSeconds;
+
+  /// Player controls are usable when a queue/track exists.
+  bool get hasMusicQueue => currentTrack != null || playlist.isNotEmpty;
+}
+
+/// Pomodoro + music. The timer itself is timestamp-based (see
+/// [PomodoroEngine]) and persisted, so it survives backgrounding and
+/// app kill; its background mechanism is a *scheduled local
+/// notification* at the phase end time (exact alarm when granted).
+/// Local music additionally runs through the Android media session
+/// (see music_audio_handler.dart): notification / lock-screen
+/// controls and a mediaPlayback foreground service, so it keeps
+/// playing with the screen off or the app in the background.
+/// Ambiance stays in-app only.
+class PomodoroNotifier extends StateNotifier<PomodoroState> {
+  final Ref _ref;
+  PomodoroEngine _engine = PomodoroEngine();
+  FocusStats _stats = FocusStats();
+  String? _matiere;
+  bool _chimeEnabled = true;
+  bool? _exactAlarmGranted;
+  bool _loaded = false;
+
+  List<MusicTrack> _playlist = [];
+  List<MusicTrack> _phoneTracks = [];
+  List<MusicTrack> _pickedTracks = [];
+  List<String> _manualOrder = [];
+  MusicSortMode _sortMode = MusicSortMode.newest;
+  bool _shuffle = false;
+  MusicRepeatMode _repeatMode = MusicRepeatMode.off;
+  MusicLibraryStatus _libraryStatus = MusicLibraryStatus.unknown;
+  bool _libraryAsked = false;
+  final math.Random _random = math.Random();
+  final Map<int, Future<Uint8List?>> _artworkCache = {};
+  int? _currentTrackIndex;
+
+  /// Active playback queue: the local playlist, or the YouTube list
+  /// when a YouTube track is playing. [_playlist] stays the local
+  /// display list so the Mon téléphone tab never mixes sources.
+  List<MusicTrack> _queue = [];
+  int? _queueIndex;
+  MusicTrack? _currentTrack;
+  bool _musicLoading = false;
+
+  /// True between tapping a track and its audio being ready: the
+  /// player shows 00:00 / --:-- instead of the previous track's
+  /// stale position/duration, and seek is disabled.
+  bool _musicPreparing = false;
+  bool _musicLoadFailed = false;
+  final YoutubeAudioService _youtube = YoutubeAudioService();
+  double _musicVolume = 0.8;
+  bool _musicWithTimer = false;
+  String? _ambientKind;
+  double _ambientVolume = 0.6;
+  String? _message;
+
+  /// Media-session handler created in main(); null only if the
+  /// platform refused it, then music plays in-app without the
+  /// system notification controls.
+  final MusicAudioHandler? _audioHandler = musicAudioHandler;
+
+  /// Owned by the audio handler when it exists (it must outlive
+  /// this notifier for background playback); never disposed here.
+  late final AudioPlayer _musicPlayer = _audioHandler?.player ?? AudioPlayer();
+  final AudioPlayer _ambientPlayer = AudioPlayer();
+  final AudioPlayer _chimePlayer = AudioPlayer();
+  final FlutterLocalNotificationsPlugin _notifications =
+      FlutterLocalNotificationsPlugin();
+  bool _notificationsReady = false;
+
+  Timer? _ticker;
+  String? _lastEngineJson;
+  String? _widgetSignature;
+  String? _widgetCoverPath;
+  String? _widgetCoverTrackKey;
+  int _lastMusicSecond = -1;
+  int _lastRemainingSecond = -1;
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  static const _notificationId = 7101;
+  static const _kEngine = 'pomodoro_engine'; // base, uid-scoped at use
+  static const _kStats = 'pomodoro_stats'; // base, uid-scoped at use
+  static const _kMatiere = 'pomodoro_matiere'; // base, uid-scoped at use
+  static const _kPlaylist = 'pomodoro_playlist'; // base, uid-scoped at use
+  static const _kPrefs = 'pomodoro_prefs'; // base, uid-scoped at use
+  static const _musicChannel =
+      MethodChannel('tn.fstsbz.moncampus/music_library');
+
+  PomodoroNotifier(this._ref) : super(PomodoroState(stats: FocusStats())) {
+    // System media controls (notification, lock screen, headset)
+    // drive the same playlist logic as the in-app player.
+    _audioHandler?.bind(
+      onPlay: () async {
+        if (!_musicPlayer.playing) await _playCurrentOrFirst();
+        _emit();
+      },
+      onPause: () async {
+        await _musicPlayer.pause();
+        _emit();
+      },
+      onStop: _stopMusicFromNotification,
+      onSkipToNext: () => nextTrack(),
+      onSkipToPrevious: previousTrack,
+      onShuffleChanged: (enabled) async {
+        _shuffle = enabled;
+        await _persist();
+        _emit();
+      },
+      onRepeatChanged: (mode) async {
+        _repeatMode = mode;
+        await _persist();
+        _emit();
+      },
+      onPlayFromId: (trackKey) async {
+        final queueIndex = _queue.indexWhere((t) => t.key == trackKey);
+        if (queueIndex >= 0) {
+          await _playQueueAt(queueIndex);
+          return;
+        }
+        final index = _playlist.indexWhere((t) => t.key == trackKey);
+        if (index >= 0) await playTrack(index);
+      },
+    );
+    _subs.add(_musicPlayer.positionStream.listen((pos) {
+      // Seek bar shows whole seconds: rebuild at most 1x/second.
+      if (pos.inSeconds != _lastMusicSecond) {
+        _lastMusicSecond = pos.inSeconds;
+        _emit();
+      }
+    }));
+    _subs.add(_musicPlayer.durationStream.listen((_) => _emit()));
+    _subs.add(_musicPlayer.playerStateStream.listen((playerState) {
+      if (playerState.processingState == ProcessingState.completed) {
+        nextTrack(auto: true);
+      } else {
+        _emit();
+      }
+    }));
+    _subs.add(_ambientPlayer.playerStateStream.listen((_) => _emit()));
+    _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!_loaded) return;
+      final event = _engine.checkTransition(DateTime.now());
+      if (event != null) {
+        _onPhaseCompleted(event);
+      } else if (_engine.running) {
+        // Ring/time show whole seconds: rebuild at most 1x/second.
+        final remaining = _engine.remainingAt(DateTime.now());
+        if (remaining != _lastRemainingSecond) {
+          _lastRemainingSecond = remaining;
+          _emit();
+        }
+      }
+    });
+    _load();
+  }
+
+  bool get _isAr => _ref.read(localeProvider).languageCode == 'ar';
+
+  // ------------------------------------------------------------------
+  // Persistence / restore
+  // ------------------------------------------------------------------
+
+  String? _uid;
+
+  Future<String> _scoped(SharedPreferences prefs, String base) async {
+    _uid ??= _ref.read(authProvider).profile?.uid ??
+        await UserScope.activeUid(prefs);
+    return UserScope.key(base, _uid);
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _uid = _ref.read(authProvider).profile?.uid ??
+          await UserScope.activeUid(prefs);
+      final engineJson = await UserScope.readMigrating(prefs, _kEngine, _uid);
+      if (engineJson != null) {
+        _engine = PomodoroEngine.fromJson(
+            jsonDecode(engineJson) as Map<String, dynamic>);
+      }
+      final statsJson = await UserScope.readMigrating(prefs, _kStats, _uid);
+      if (statsJson != null) {
+        _stats =
+            FocusStats.fromJson(jsonDecode(statsJson) as Map<String, dynamic>);
+      }
+      _matiere = await UserScope.readMigrating(prefs, _kMatiere, _uid);
+      final playlistJson =
+          await UserScope.readMigrating(prefs, _kPlaylist, _uid);
+      if (playlistJson != null) {
+        _pickedTracks = (jsonDecode(playlistJson) as List)
+            .map((e) => MusicTrack.fromJson(e as Map<String, dynamic>))
+            .where((t) => t.path.isNotEmpty)
+            .toList();
+      }
+      final prefsJson = await UserScope.readMigrating(prefs, _kPrefs, _uid);
+      if (prefsJson != null) {
+        final map = jsonDecode(prefsJson) as Map<String, dynamic>;
+        _chimeEnabled = map['chime'] != false;
+        _musicVolume = (map['musicVolume'] as num?)?.toDouble() ?? 0.8;
+        _ambientVolume = (map['ambientVolume'] as num?)?.toDouble() ?? 0.6;
+        _musicWithTimer = map['musicWithTimer'] == true;
+        _sortMode = MusicSortMode.values.firstWhere(
+          (m) => m.name == map['musicSortMode'],
+          orElse: () => MusicSortMode.newest,
+        );
+        _shuffle = map['musicShuffle'] == true;
+        _repeatMode = MusicRepeatMode.values.firstWhere(
+          (m) => m.name == map['musicRepeatMode'],
+          orElse: () => MusicRepeatMode.off,
+        );
+        _manualOrder = ((map['musicManualOrder'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        _libraryAsked = map['musicLibraryAsked'] == true;
+        if (_libraryAsked) _libraryStatus = MusicLibraryStatus.denied;
+      }
+      _rebuildPlaylist();
+      _syncMediaModes();
+      await _musicPlayer.setVolume(_musicVolume);
+      await _ambientPlayer.setVolume(_ambientVolume);
+
+      // The phase may have ended while the app was killed: count it
+      // (the scheduled notification already alerted the student) and
+      // leave the next phase waiting.
+      final event =
+          _engine.checkTransition(DateTime.now(), autoStartNext: false);
+      if (event == PomodoroEvent.focusCompleted) {
+        _recordFocusSession();
+      }
+      _loaded = true;
+      if (_engine.running) {
+        // Still counting: make sure the end notification is scheduled.
+        await _scheduleEndNotification();
+      }
+      await _persist();
+    } catch (_) {
+      // Corrupted local data must never block the screen.
+      _loaded = true;
+    }
+    _emit();
+    _loadPhoneLibraryIfGranted();
+  }
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _lastEngineJson = jsonEncode(_engine.toJson());
+      await prefs.setString(await _scoped(prefs, _kEngine), _lastEngineJson!);
+      await prefs.setString(
+          await _scoped(prefs, _kStats), jsonEncode(_stats.toJson()));
+      if (_matiere == null) {
+        await prefs.remove(await _scoped(prefs, _kMatiere));
+      } else {
+        await prefs.setString(await _scoped(prefs, _kMatiere), _matiere!);
+      }
+      // Only picked files are persisted; phone songs are re-read from
+      // MediaStore, the manual order (keys) keeps their arrangement.
+      await prefs.setString(await _scoped(prefs, _kPlaylist),
+          jsonEncode(_pickedTracks.map((t) => t.toJson()).toList()));
+      await prefs.setString(
+          await _scoped(prefs, _kPrefs),
+          jsonEncode({
+            'chime': _chimeEnabled,
+            'musicVolume': _musicVolume,
+            'ambientVolume': _ambientVolume,
+            'musicWithTimer': _musicWithTimer,
+            'musicSortMode': _sortMode.name,
+            'musicShuffle': _shuffle,
+            'musicRepeatMode': _repeatMode.name,
+            'musicManualOrder': _manualOrder,
+            'musicLibraryAsked': _libraryAsked,
+          }));
+    } catch (_) {
+      // Persistence is best-effort; the timer keeps working in memory.
+    }
+  }
+
+  /// The Focus widget button toggles the persisted engine from a
+  /// background isolate; pick that change up when the app resumes.
+  Future<void> reloadEngineFromPrefs() async {
+    if (!_loaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(await _scoped(prefs, _kEngine));
+      if (raw == null || raw == _lastEngineJson) return;
+      _lastEngineJson = raw;
+      _engine =
+          PomodoroEngine.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      _matiere = prefs.getString(await _scoped(prefs, _kMatiere));
+      if (_engine.running) {
+        await _scheduleEndNotification();
+      } else {
+        await _cancelEndNotification();
+      }
+      _emit();
+    } catch (_) {}
+  }
+
+  void _syncFocusWidget() {
+    final track = state.currentTrack;
+    final signature =
+        '${_engine.running}|${_engine.phase.name}|$_matiere|${track?.key}|${_musicPlayer.playing}|$_widgetCoverPath';
+    if (signature == _widgetSignature) return;
+    _widgetSignature = signature;
+    HomeWidgets.syncFocus(
+      running: _engine.running,
+      phase: _engine.phase,
+      remainingSeconds: _engine.remainingAt(DateTime.now()),
+      matiere: _matiere,
+      musicTitle: track?.name,
+      musicArtist: track?.artist,
+      musicPlaying: _musicPlayer.playing,
+      musicCoverPath: track != null && track.key == _widgetCoverTrackKey
+          ? _widgetCoverPath
+          : null,
+    );
+  }
+
+  void _emit() {
+    if (!mounted) return;
+    state = PomodoroState(
+      loaded: _loaded,
+      phase: _engine.phase,
+      running: _engine.running,
+      remainingSeconds: _engine.remainingAt(DateTime.now()),
+      totalSeconds: _engine.totalSeconds,
+      completedInCycle: _engine.completedInCycle,
+      config: _engine.config,
+      matiere: _matiere,
+      stats: _stats,
+      chimeEnabled: _chimeEnabled,
+      exactAlarmGranted: _exactAlarmGranted,
+      playlist: List.unmodifiable(_playlist),
+      sortMode: _sortMode,
+      shuffle: _shuffle,
+      repeatMode: _repeatMode,
+      libraryStatus: _libraryStatus,
+      phoneTrackCount: _phoneTracks.length,
+      currentTrackIndex: _currentTrackIndex,
+      currentTrack: _currentTrack,
+      musicLoading: _musicLoading,
+      musicLoadFailed: _musicLoadFailed,
+      musicPlaying: _musicPlayer.playing,
+      musicPosition:
+          _musicPreparing ? Duration.zero : _musicPlayer.position,
+      musicDuration:
+          _musicPreparing ? Duration.zero : (_musicPlayer.duration ?? Duration.zero),
+      musicVolume: _musicVolume,
+      musicWithTimer: _musicWithTimer,
+      ambientKind: _ambientKind,
+      ambientPlaying: _ambientPlayer.playing,
+      ambientVolume: _ambientVolume,
+      message: _message,
+    );
+    _syncFocusWidget();
+  }
+
+  void clearMessage() {
+    _message = null;
+    _emit();
+  }
+
+  // ------------------------------------------------------------------
+  // Timer controls
+  // ------------------------------------------------------------------
+
+  Future<void> start() async {
+    _engine.start(DateTime.now());
+    await _ensureNotificationPermission();
+    await _scheduleEndNotification();
+    if (_engine.phase == PomodoroPhase.focus && _musicWithTimer) {
+      await _playCurrentOrFirst();
+    }
+    await _persist();
+    _emit();
+  }
+
+  Future<void> pause() async {
+    _engine.pause(DateTime.now());
+    await _cancelEndNotification();
+    await _persist();
+    _emit();
+  }
+
+  Future<void> reset() async {
+    _engine.reset();
+    await _cancelEndNotification();
+    await _persist();
+    _emit();
+  }
+
+  Future<void> skip() async {
+    _engine.skip(DateTime.now());
+    if (_engine.running) {
+      await _scheduleEndNotification();
+    } else {
+      await _cancelEndNotification();
+    }
+    if (_musicWithTimer) {
+      if (_engine.phase == PomodoroPhase.focus && _engine.running) {
+        await _playCurrentOrFirst();
+      } else if (_engine.phase != PomodoroPhase.focus) {
+        await _musicPlayer.pause();
+      }
+    }
+    await _persist();
+    _emit();
+  }
+
+  /// Apply a preset / custom durations. Resets to a fresh focus
+  /// phase so the ring and dots always match the chosen preset.
+  Future<void> applyConfig(PomodoroConfig config) async {
+    _engine.setConfig(config);
+    _engine.reset();
+    await _cancelEndNotification();
+    await _persist();
+    _emit();
+  }
+
+  void setMatiere(String? matiere) {
+    _matiere =
+        (matiere == null || matiere.trim().isEmpty) ? null : matiere.trim();
+    _persist();
+    _emit();
+  }
+
+  void setChimeEnabled(bool enabled) {
+    _chimeEnabled = enabled;
+    _persist();
+    _emit();
+  }
+
+  void _recordFocusSession() {
+    _stats.record(
+      date: DateTime.now(),
+      minutes: _engine.config.focusMinutes,
+      matiere: _matiere,
+    );
+  }
+
+  Future<void> _onPhaseCompleted(PomodoroEvent event) async {
+    if (event == PomodoroEvent.focusCompleted) {
+      _recordFocusSession();
+      if (_musicWithTimer) await _musicPlayer.pause();
+    } else if (_musicWithTimer && _engine.running) {
+      // Break over, focus auto-started: music resumes.
+      await _playCurrentOrFirst();
+    }
+    HapticFeedback.heavyImpact();
+    if (_chimeEnabled) {
+      try {
+        await _chimePlayer.setAsset('assets/audio/chime.ogg');
+        await _chimePlayer.play();
+      } catch (_) {
+        // The notification + vibration still alert the student.
+      }
+    }
+    if (_engine.running) {
+      await _scheduleEndNotification();
+    } else {
+      await _cancelEndNotification();
+    }
+    await _persist();
+    _emit();
+  }
+
+  // ------------------------------------------------------------------
+  // Local notifications (the background mechanism)
+  // ------------------------------------------------------------------
+
+  Future<void> _ensureNotifications() async {
+    if (_notificationsReady) return;
+    tz_data.initializeTimeZones();
+    await _notifications.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+    );
+    _notificationsReady = true;
+  }
+
+  Future<void> _ensureNotificationPermission() async {
+    try {
+      await _ensureNotifications();
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestNotificationsPermission();
+      _exactAlarmGranted =
+          await android?.canScheduleExactNotifications() ?? false;
+    } catch (_) {
+      _exactAlarmGranted = false;
+    }
+  }
+
+  /// Opens the system exact-alarm settings (student action from UI).
+  Future<void> requestExactAlarmPermission() async {
+    try {
+      await _ensureNotifications();
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestExactAlarmsPermission();
+      _exactAlarmGranted =
+          await android?.canScheduleExactNotifications() ?? false;
+      if (_engine.running) await _scheduleEndNotification();
+    } catch (_) {
+      // Friendly state stays: inexact scheduling still works.
+    }
+    _emit();
+  }
+
+  Future<void> _scheduleEndNotification() async {
+    final endTime = _engine.endTime;
+    if (!_engine.running || endTime == null) return;
+    try {
+      await _ensureNotifications();
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      _exactAlarmGranted ??=
+          await android?.canScheduleExactNotifications() ?? false;
+      final isAr = _isAr;
+      final (title, body) = switch (_engine.phase) {
+        PomodoroPhase.focus => (
+            isAr ? 'كملت جلسة التركيز 🎉' : 'Session de focus terminée 🎉',
+            isAr
+                ? 'برافو! خوذ pause وارتاح شوية.'
+                : 'Bravo ! Prends une pause, tu l\'as méritée.',
+          ),
+        PomodoroPhase.shortBreak => (
+            isAr ? 'كملت الـ pause' : 'Pause terminée',
+            isAr
+                ? 'يلا، نرجعو للتركيز 💪'
+                : 'Allez, on repart pour une session de focus 💪',
+          ),
+        PomodoroPhase.longBreak => (
+            isAr ? 'كملت الـ pause الطويلة' : 'Longue pause terminée',
+            isAr
+                ? 'دورة جديدة تبدا، يلا نركزو 💪'
+                : 'Nouveau cycle, on se concentre 💪',
+          ),
+      };
+      await _notifications.zonedSchedule(
+        id: _notificationId,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(endTime, tz.local),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'pomodoro',
+            isAr ? 'التركيز (Pomodoro)' : 'Focus (Pomodoro)',
+            channelDescription: isAr
+                ? 'تنبيه في نهاية جلسة التركيز أو الـ pause'
+                : 'Alerte à la fin d\'une session de focus ou d\'une pause',
+            importance: Importance.max,
+            priority: Priority.high,
+            enableVibration: true,
+          ),
+        ),
+        androidScheduleMode: (_exactAlarmGranted ?? false)
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: 'pomodoro',
+      );
+    } catch (_) {
+      // If scheduling fails the in-app timer + chime still work.
+    }
+  }
+
+  Future<void> _cancelEndNotification() async {
+    try {
+      await _ensureNotifications();
+      await _notifications.cancel(id: _notificationId);
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------
+  // Ma musique
+  // ------------------------------------------------------------------
+
+  /// Rebuilds the display/queue order from phone + picked songs,
+  /// keeping the currently playing song selected.
+  void _rebuildPlaylist() {
+    final currentKey = (_currentTrackIndex != null &&
+            _currentTrackIndex! >= 0 &&
+            _currentTrackIndex! < _playlist.length)
+        ? _playlist[_currentTrackIndex!].key
+        : null;
+    final seen = <String>{};
+    final all = <MusicTrack>[
+      for (final t in [..._phoneTracks, ..._pickedTracks])
+        if (seen.add(t.key)) t,
+    ];
+    _playlist = sortMusicTracks(all, _sortMode, _manualOrder);
+    _currentTrackIndex = currentKey == null
+        ? null
+        : _playlist.indexWhere((t) => t.key == currentKey);
+    if (_currentTrackIndex != null && _currentTrackIndex! < 0) {
+      _currentTrackIndex = null;
+    }
+    // Keep the active queue pointing at the same local order.
+    if (_currentTrack != null && !_currentTrack!.isYoutube) {
+      _queue = List.of(_playlist);
+      _queueIndex = _currentTrackIndex;
+    }
+  }
+
+  Future<void> _loadPhoneLibraryIfGranted() async {
+    try {
+      final granted =
+          await _musicChannel.invokeMethod<bool>('hasPermission') ?? false;
+      if (granted) {
+        await _queryPhoneLibrary();
+      }
+    } catch (_) {
+      // No channel (tests / other platform): picked files still work.
+    }
+  }
+
+  /// Friendly permission flow: called from the « اسمح » button only,
+  /// never automatically on opening the page.
+  Future<void> requestPhoneLibrary() async {
+    _libraryStatus = MusicLibraryStatus.loading;
+    _emit();
+    try {
+      final granted =
+          await _musicChannel.invokeMethod<bool>('requestPermission') ?? false;
+      _libraryAsked = true;
+      if (granted) {
+        await _queryPhoneLibrary();
+      } else {
+        _libraryStatus = MusicLibraryStatus.denied;
+        _message = _isAr
+            ? 'بلا إذن ما نجموش نشوفو أغاني التليفون، أما تنجم تزيد ملفات بيدك.'
+            : 'Sans autorisation on ne voit pas la musique du téléphone, mais tu peux ajouter des fichiers toi-même.';
+      }
+    } catch (_) {
+      _libraryStatus = MusicLibraryStatus.denied;
+      _message = _isAr
+          ? 'ما نجمناش نقراو مكتبة التليفون، جرّب تزيد ملفات بيدك.'
+          : 'Impossible de lire la bibliothèque du téléphone, ajoute des fichiers toi-même.';
+    }
+    await _persist();
+    _emit();
+  }
+
+  Future<void> refreshPhoneLibrary() async {
+    if (_libraryStatus != MusicLibraryStatus.granted) {
+      await requestPhoneLibrary();
+      return;
+    }
+    await _queryPhoneLibrary();
+    _emit();
+  }
+
+  Future<void> _queryPhoneLibrary() async {
+    _libraryStatus = MusicLibraryStatus.loading;
+    _emit();
+    final rows =
+        await _musicChannel.invokeListMethod<dynamic>('querySongs') ?? const [];
+    _phoneTracks = excludeSystemAudioTracks(rows
+        .whereType<Map<dynamic, dynamic>>()
+        .map(MusicTrack.fromPhoneMap)
+        .where((t) => t.path.isNotEmpty)
+        .toList());
+    _libraryStatus = MusicLibraryStatus.granted;
+    _rebuildPlaylist();
+  }
+
+  /// Album artwork bytes for a phone song, null when it has none.
+  Future<Uint8List?> trackArtwork(MusicTrack track) async {
+    if (!track.isPhone || track.mediaId == null) return null;
+    // Cached: rows rebuild often (position stream), the channel
+    // must not be hit again for the same song.
+    // Cap the cache: 600 songs must not pin 600 album arts in RAM.
+    if (_artworkCache.length > 80 &&
+        !_artworkCache.containsKey(track.mediaId)) {
+      _artworkCache.remove(_artworkCache.keys.first);
+    }
+    return _artworkCache.putIfAbsent(track.mediaId!, () async {
+      try {
+        return await _musicChannel
+            .invokeMethod<Uint8List>('artwork', {'id': track.mediaId});
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  void setSortMode(MusicSortMode mode) {
+    if (mode == MusicSortMode.manual && _manualOrder.isEmpty) {
+      // Start « ترتيبي » from what the student currently sees.
+      _manualOrder = _playlist.map((t) => t.key).toList();
+    }
+    _sortMode = mode;
+    _rebuildPlaylist();
+    _persist();
+    _emit();
+  }
+
+  /// Drag reorder (manual mode). The new order is persisted by track
+  /// key, so A-Z / newest never erase it.
+  void reorderTrack(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _playlist.length) return;
+    // onReorderItem already adjusts newIndex for the removed item.
+    final target = newIndex.clamp(0, _playlist.length - 1);
+    if (target == oldIndex) return;
+    final currentKey = (_currentTrackIndex != null &&
+            _currentTrackIndex! >= 0 &&
+            _currentTrackIndex! < _playlist.length)
+        ? _playlist[_currentTrackIndex!].key
+        : null;
+    final moved = _playlist.removeAt(oldIndex);
+    _playlist.insert(target, moved);
+    _manualOrder = _playlist.map((t) => t.key).toList();
+    _sortMode = MusicSortMode.manual;
+    _currentTrackIndex = currentKey == null
+        ? null
+        : _playlist.indexWhere((t) => t.key == currentKey);
+    if (_currentTrack != null && !_currentTrack!.isYoutube) {
+      _queue = List.of(_playlist);
+      _queueIndex = _currentTrackIndex;
+    }
+    _persist();
+    _emit();
+  }
+
+  void toggleShuffle() {
+    _shuffle = !_shuffle;
+    _syncMediaModes();
+    _persist();
+    _emit();
+  }
+
+  void cycleRepeatMode() {
+    _repeatMode = switch (_repeatMode) {
+      MusicRepeatMode.off => MusicRepeatMode.all,
+      MusicRepeatMode.all => MusicRepeatMode.one,
+      MusicRepeatMode.one => MusicRepeatMode.off,
+    };
+    _syncMediaModes();
+    _persist();
+    _emit();
+  }
+
+  Future<void> pickMusicFiles() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/pomodoro_music');
+      if (!await dir.exists()) await dir.create(recursive: true);
+      var added = 0;
+      for (final file in result.files) {
+        final sourcePath = file.path;
+        if (sourcePath == null) continue;
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        final dest =
+            File('${dir.path}/${stamp}_$added.${_extension(file.name)}');
+        try {
+          await File(sourcePath).copy(dest.path);
+        } catch (_) {
+          continue;
+        }
+        final track = MusicTrack(
+          path: dest.path,
+          name: file.name.replaceAll(
+              RegExp(r'\.(mp3|m4a|aac|wav|ogg|flac)$', caseSensitive: false),
+              ''),
+          dateAddedSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        );
+        _pickedTracks.add(track);
+        if (!_manualOrder.contains(track.key)) {
+          _manualOrder.add(track.key);
+        }
+        added += 1;
+      }
+      if (added == 0) {
+        _message = _isAr
+            ? 'ما نجمناش نزيدو الملفات هاذم، جرّب ملفات أخرى.'
+            : 'Impossible d\'ajouter ces fichiers, essaie-en d\'autres.';
+      }
+    } catch (_) {
+      _message = _isAr
+          ? 'صارت مشكلة صغيرة، عاود جرّب.'
+          : 'Petit souci, réessaie dans un instant.';
+    }
+    _rebuildPlaylist();
+    await _persist();
+    _emit();
+  }
+
+  String _extension(String name) {
+    final dot = name.lastIndexOf('.');
+    return dot >= 0 ? name.substring(dot + 1).toLowerCase() : 'mp3';
+  }
+
+  void _syncMediaModes() {
+    _audioHandler?.updateModes(shuffle: _shuffle, repeatMode: _repeatMode);
+  }
+
+  /// Stop button in the media notification: playback ends and the
+  /// notification goes away; the playlist itself is untouched.
+  /// Stop button in the media notification: playback ends and the
+  /// notification goes away; the playlist itself is untouched.
+  Future<void> _stopMusicFromNotification() async {
+    await _musicPlayer.stop();
+    _currentTrackIndex = null;
+    _queue = [];
+    _queueIndex = null;
+    _currentTrack = null;
+    _musicLoading = false;
+    _musicLoadFailed = false;
+    _audioHandler?.clearTrack();
+    _emit();
+  }
+
+  /// Attaches artwork to the media notification / home widget
+  /// without delaying playback. Local songs: MediaStore bytes cached
+  /// to a small file. YouTube: the thumbnail is downloaded once to
+  /// the same cache (the notification itself uses the remote URL).
+  Future<void> _attachNotificationArtwork(MusicTrack track) async {
+    try {
+      final temp = await getTemporaryDirectory();
+      final dir = Directory('${temp.path}/mon_campus_media_art');
+      if (!await dir.exists()) await dir.create(recursive: true);
+      if (track.isYoutube) {
+        final file = File('${dir.path}/yt_${track.path}.jpg');
+        if (!await file.exists()) {
+          final client = HttpClient();
+          try {
+            final request = await client.getUrl(Uri.parse(track.artworkUrl));
+            final response = await request.close();
+            if (response.statusCode != 200) return;
+            await response.pipe(file.openWrite());
+          } finally {
+            client.close();
+          }
+        }
+        if (_currentTrack?.key != track.key) return;
+        _widgetCoverPath = file.path;
+        _widgetCoverTrackKey = track.key;
+        _widgetSignature = null;
+        _syncFocusWidget();
+        return;
+      }
+      final bytes = await trackArtwork(track);
+      if (bytes == null || bytes.isEmpty || track.mediaId == null) return;
+      if (_currentTrack?.key != track.key) return;
+      final file = File('${dir.path}/${track.mediaId}.jpg');
+      if (!await file.exists() || await file.length() != bytes.length) {
+        await file.writeAsBytes(bytes, flush: false);
+      }
+      _audioHandler?.updateArtwork(track.key, file.uri);
+      _widgetCoverPath = file.path;
+      _widgetCoverTrackKey = track.key;
+      _widgetSignature = null;
+      _syncFocusWidget();
+    } catch (_) {
+      // No artwork in the notification is fine; music keeps playing.
+    }
+  }
+
+  /// Plays a local playlist entry (Mon téléphone tab).
+  Future<void> playTrack(int index) async {
+    if (index < 0 || index >= _playlist.length) return;
+    _queue = List.of(_playlist);
+    await _playQueueAt(index);
+  }
+
+  /// Plays [tracks] as the active queue from [index] — the YouTube
+  /// list or search results. Next/previous/shuffle/repeat and the
+  /// Pomodoro music toggle then drive this queue exactly like the
+  /// local one, in background through the media session.
+  Future<void> playYouTubeQueue(List<MusicTrack> tracks, int index) async {
+    if (tracks.isEmpty || index < 0 || index >= tracks.length) return;
+    _queue = List.of(tracks);
+    await _playQueueAt(index);
+  }
+
+  /// Real YouTube search (no API key), for the Musique tab.
+  Future<List<YoutubeSearchResult>> searchYouTube(String query) =>
+      _youtube.search(query);
+
+  Future<void> _playQueueAt(int index,
+      {bool auto = false, int skips = 0}) async {
+    if (index < 0 || index >= _queue.length) return;
+    var track = _queue[index];
+    if (!track.isPhone &&
+        !track.isYoutube &&
+        !await File(track.path).exists()) {
+      // Missing picked file: drop it gracefully instead of crashing.
+      _pickedTracks.removeWhere((t) => t.key == track.key);
+      _manualOrder.remove(track.key);
+      _rebuildPlaylist();
+      _message = _isAr
+          ? 'الملف « ${track.name} » ما عادش موجود، نحّيناه من القائمة.'
+          : 'Le fichier « ${track.name} » est introuvable, on l\'a retiré de la liste.';
+      await _persist();
+      _emit();
+      return;
+    }
+    _queueIndex = index;
+    _currentTrack = track;
+    _currentTrackIndex = track.isYoutube
+        ? null
+        : _playlist.indexWhere((t) => t.key == track.key);
+    if (_currentTrackIndex != null && _currentTrackIndex! < 0) {
+      _currentTrackIndex = null;
+    }
+    _musicLoadFailed = false;
+    _musicPreparing = true;
+    _emit();
+    try {
+      if (track.isYoutube) {
+        _musicLoading = true;
+        _emit();
+        var resolved = await _youtube.resolve(track.path);
+        // Refresh display metadata from YouTube (real title/channel).
+        track = MusicTrack(
+          path: track.path,
+          name: resolved.title,
+          artist: resolved.channel,
+          album: 'YouTube',
+          durationMs: resolved.duration?.inMilliseconds ?? track.durationMs,
+          source: 'youtube',
+          artworkUrl: resolved.thumbnailUrl,
+        );
+        _queue[index] = track;
+        _currentTrack = track;
+        try {
+          await _musicPlayer.setAudioSource(
+            AudioSource.uri(resolved.streamUrl),
+          );
+        } catch (_) {
+          // Stream URL may have expired between resolve and load:
+          // re-resolve once and retry before giving up.
+          _youtube.invalidate(track.path);
+          resolved = await _youtube.resolve(track.path, forceRefresh: true);
+          await _musicPlayer.setAudioSource(
+            AudioSource.uri(resolved.streamUrl),
+          );
+        }
+        _musicLoading = false;
+      } else if (track.isPhone) {
+        await _musicPlayer
+            .setAudioSource(AudioSource.uri(Uri.parse(track.path)));
+      } else {
+        await _musicPlayer.setFilePath(track.path);
+      }
+      _musicPreparing = false;
+      await _musicPlayer.setVolume(_musicVolume);
+      _audioHandler?.showTrack(
+        track,
+        duration: _musicPlayer.duration ?? track.duration,
+        shuffle: _shuffle,
+        repeatMode: _repeatMode,
+      );
+      unawaited(_attachNotificationArtwork(track));
+      await _musicPlayer.play();
+    } on YoutubeAudioException catch (e) {
+      _musicLoading = false;
+      _musicPreparing = false;
+      // Auto-advance past an unplayable video instead of stalling
+      // the whole queue; a manual tap keeps the error + retry.
+      if (auto && skips < _queue.length) {
+        final next = nextQueueIndex(
+          length: _queue.length,
+          current: index,
+          auto: true,
+          repeatMode: _repeatMode == MusicRepeatMode.one
+              ? MusicRepeatMode.off
+              : _repeatMode,
+          shuffle: _shuffle,
+          randomBelow: _random.nextInt,
+        );
+        if (next != null && next != index) {
+          await _playQueueAt(next, auto: true, skips: skips + 1);
+          return;
+        }
+      }
+      _musicLoadFailed = true;
+      _audioHandler?.clearTrack();
+      _message = youtubeAudioErrorMessage(e.kind, isAr: _isAr);
+    } catch (_) {
+      _musicLoading = false;
+      _musicPreparing = false;
+      _musicLoadFailed = true;
+      _audioHandler?.clearTrack();
+      _message = track.isYoutube
+          ? youtubeAudioErrorMessage(YoutubeAudioError.extractionFailed,
+              isAr: _isAr)
+          : (_isAr
+              ? 'ما نجمناش نشغّلو « ${track.name} »، جرّب ملف آخر.'
+              : 'Impossible de lire « ${track.name} », essaie un autre fichier.');
+    }
+    _emit();
+  }
+
+  /// Retries loading the current track (bottom-player error state).
+  Future<void> retryMusic() async {
+    final index = _queueIndex;
+    if (index == null) return;
+    final track = _currentTrack;
+    if (track != null && track.isYoutube) _youtube.invalidate(track.path);
+    await _playQueueAt(index);
+  }
+
+  Future<void> _playCurrentOrFirst() async {
+    if (_musicPlayer.playing) return;
+    if (_currentTrack != null && _musicPlayer.duration != null) {
+      await _musicPlayer.play();
+      _emit();
+    } else if (_queue.isNotEmpty) {
+      await _playQueueAt(_queueIndex ?? 0);
+    } else if (_playlist.isNotEmpty) {
+      await playTrack(0);
+    }
+  }
+
+  Future<void> toggleMusic() async {
+    if (_musicPlayer.playing) {
+      await _musicPlayer.pause();
+      _emit();
+    } else {
+      await _playCurrentOrFirst();
+    }
+  }
+
+  Future<void> nextTrack({bool auto = false}) async {
+    if (_queue.isEmpty) {
+      if (_playlist.isEmpty) return;
+      _queue = List.of(_playlist);
+    }
+    if (auto &&
+        _repeatMode == MusicRepeatMode.one &&
+        _musicPlayer.duration != null) {
+      await _musicPlayer.seek(Duration.zero);
+      await _musicPlayer.play();
+      _emit();
+      return;
+    }
+    final next = nextQueueIndex(
+      length: _queue.length,
+      current: _queueIndex,
+      auto: auto,
+      repeatMode: _repeatMode,
+      shuffle: _shuffle,
+      randomBelow: _random.nextInt,
+    );
+    if (next == null) {
+      await _musicPlayer.stop();
+      _currentTrackIndex = null;
+      _queue = [];
+      _queueIndex = null;
+      _currentTrack = null;
+      _audioHandler?.clearTrack();
+      _emit();
+      return;
+    }
+    await _playQueueAt(next, auto: auto);
+  }
+
+  Future<void> previousTrack() async {
+    if (_queue.isEmpty) {
+      if (_playlist.isEmpty) return;
+      _queue = List.of(_playlist);
+    }
+    // Like most players: restart the track if it already played a bit.
+    if (_musicPlayer.position > const Duration(seconds: 3)) {
+      await _musicPlayer.seek(Duration.zero);
+      _emit();
+      return;
+    }
+    final prev = previousQueueIndex(
+      length: _queue.length,
+      current: _queueIndex,
+      shuffle: _shuffle,
+      randomBelow: _random.nextInt,
+    );
+    if (prev != null) await _playQueueAt(prev);
+  }
+
+  Future<void> seekMusic(Duration position) async {
+    await _musicPlayer.seek(position);
+    _emit();
+  }
+
+  /// Removes a picked file. Phone-library songs are never deleted
+  /// from the phone here — they simply stay in the list.
+  Future<void> removeTrack(int index) async {
+    if (index < 0 || index >= _playlist.length) return;
+    final track = _playlist[index];
+    if (track.isPhone) return;
+    final wasCurrent = _currentTrackIndex == index;
+    _pickedTracks.removeWhere((t) => t.key == track.key);
+    _manualOrder.remove(track.key);
+    if (wasCurrent) {
+      await _musicPlayer.stop();
+      _currentTrackIndex = null;
+      _queue = [];
+      _queueIndex = null;
+      _currentTrack = null;
+      _audioHandler?.clearTrack();
+    }
+    _rebuildPlaylist();
+    try {
+      final file = File(track.path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+    await _persist();
+    _emit();
+  }
+
+  Future<void> setMusicVolume(double volume) async {
+    _musicVolume = volume.clamp(0.0, 1.0);
+    await _musicPlayer.setVolume(_musicVolume);
+    await _persist();
+    _emit();
+  }
+
+  void setMusicWithTimer(bool enabled) {
+    _musicWithTimer = enabled;
+    _persist();
+    _emit();
+  }
+
+  // ------------------------------------------------------------------
+  // Ambiance (generated loops bundled with the app)
+  // ------------------------------------------------------------------
+
+  static const ambientAssets = {
+    'rain': 'assets/audio/rain.ogg',
+    'library': 'assets/audio/library.ogg',
+    'sea': 'assets/audio/sea.ogg',
+  };
+
+  Future<void> toggleAmbient(String kind) async {
+    try {
+      if (_ambientKind == kind && _ambientPlayer.playing) {
+        await _ambientPlayer.pause();
+      } else if (_ambientKind == kind) {
+        await _ambientPlayer.play();
+      } else {
+        _ambientKind = kind;
+        await _ambientPlayer.setAsset(ambientAssets[kind]!);
+        await _ambientPlayer.setLoopMode(LoopMode.one);
+        await _ambientPlayer.setVolume(_ambientVolume);
+        await _ambientPlayer.play();
+      }
+    } catch (_) {
+      _message = _isAr
+          ? 'ما نجمناش نشغّلو الصوت هذا، عاود جرّب.'
+          : 'Impossible de jouer ce son, réessaie.';
+    }
+    _emit();
+  }
+
+  Future<void> setAmbientVolume(double volume) async {
+    _ambientVolume = volume.clamp(0.0, 1.0);
+    await _ambientPlayer.setVolume(_ambientVolume);
+    await _persist();
+    _emit();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _audioHandler?.unbind();
+    if (_audioHandler == null) {
+      // Fallback player created by this notifier. The handler-owned
+      // player must survive for background playback.
+      _musicPlayer.dispose();
+    }
+    _ambientPlayer.dispose();
+    _chimePlayer.dispose();
+    _youtube.dispose();
+    super.dispose();
+  }
+}
+
+final pomodoroProvider = StateNotifierProvider<PomodoroNotifier, PomodoroState>(
+  (ref) => PomodoroNotifier(ref),
+);
