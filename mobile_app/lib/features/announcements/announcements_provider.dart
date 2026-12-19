@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
 
@@ -27,7 +28,8 @@ class AnnouncementsNotifier extends StateNotifier<AnnouncementsState> {
 
   Future<void> loadAnnouncements() async {
     final profile = _ref.read(authProvider).profile;
-    state = AnnouncementsState(announcements: state.announcements, loading: true);
+    state =
+        AnnouncementsState(announcements: state.announcements, loading: true);
     final cache = _ref.read(offlineCacheProvider);
     try {
       final api = _ref.read(apiClientProvider);
@@ -55,7 +57,8 @@ class AnnouncementsNotifier extends StateNotifier<AnnouncementsState> {
       state = AnnouncementsState(
         announcements: state.announcements,
         loading: false,
-        error: err.toString(),
+        error: friendlyErrorMessage(err,
+            isAr: _ref.read(localeProvider).languageCode == 'ar'),
       );
     }
   }

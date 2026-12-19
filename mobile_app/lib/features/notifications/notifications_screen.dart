@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../auth/auth_provider.dart';
+import 'notification_router.dart';
 import 'notifications_provider.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -18,6 +20,16 @@ class NotificationsScreen extends ConsumerWidget {
         return Icons.quiz_outlined;
       case 'announcement':
         return Icons.campaign_outlined;
+      case 'club_publication':
+        return Icons.groups_outlined;
+      case 'cours_published':
+        return Icons.picture_as_pdf_outlined;
+      case 'class_restored':
+        return Icons.event_available_outlined;
+      case 'support_reply':
+        return Icons.support_agent_outlined;
+      case 'ftouri_gift':
+        return Icons.restaurant_outlined;
       default:
         return Icons.notifications_outlined;
     }
@@ -45,7 +57,9 @@ class NotificationsScreen extends ConsumerWidget {
                     children: [
                       const SizedBox(height: 120),
                       Center(
-                        child: Text(isAr ? 'لا توجد إشعارات بعد' : 'No notifications yet'),
+                        child: Text(isAr
+                            ? 'لا توجد إشعارات بعد'
+                            : 'No notifications yet'),
                       ),
                     ],
                   )
@@ -61,13 +75,23 @@ class NotificationsScreen extends ConsumerWidget {
                         title: Text(
                           n.title,
                           style: TextStyle(
-                            fontWeight: n.isRead ? FontWeight.normal : FontWeight.bold,
+                            fontWeight:
+                                n.isRead ? FontWeight.normal : FontWeight.bold,
                           ),
                         ),
                         subtitle: Text('${n.body}\n${_timeLabel(n.createdAt)}'),
                         isThreeLine: true,
-                        tileColor: n.isRead ? null : Colors.indigo.withValues(alpha: 0.05),
-                        onTap: () => ref.read(notificationsProvider.notifier).markRead(n.id),
+                        tileColor: n.isRead
+                            ? null
+                            : Colors.indigo.withValues(alpha: 0.05),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          ref
+                              .read(notificationsProvider.notifier)
+                              .markRead(n.id);
+                          // Every notification opens its place.
+                          context.push(notificationRoute(n.type, n.data));
+                        },
                       );
                     },
                   ),

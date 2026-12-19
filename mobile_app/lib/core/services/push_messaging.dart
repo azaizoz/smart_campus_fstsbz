@@ -1,5 +1,6 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/notifications/notification_router.dart';
 import '../../features/notifications/notifications_provider.dart';
 import 'api_client.dart';
 
@@ -32,6 +33,23 @@ Future<void> registerPushToken(Ref ref, ApiClient api) async {
       FirebaseMessaging.onMessage.listen((_) {
         ref.read(notificationsProvider.notifier).refresh();
       });
+      // Push tap while app is in background: open the notification's place.
+      FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        ref.read(notificationsProvider.notifier).refresh();
+        openNotificationRoute(notificationRoute(
+          message.data['type']?.toString() ?? 'general',
+          message.data,
+        ));
+      });
+      // Push tap that launched the app from killed state.
+      final initial = await messaging.getInitialMessage();
+      if (initial != null) {
+        openNotificationRoute(notificationRoute(
+          initial.data['type']?.toString() ?? 'general',
+          initial.data,
+        ));
+      }
+      flushPendingNotificationRoute();
     }
   } catch (_) {
     // Push is best-effort: the inbox still works without a token.

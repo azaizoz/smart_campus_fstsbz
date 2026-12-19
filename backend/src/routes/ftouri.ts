@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { adminDb } from '../config/firebase.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { writeAuditLog } from '../services/audit.js';
+import { notifyUsers } from './notifications.js';
 
 export const ftouriRouter = Router();
 
@@ -318,6 +319,13 @@ ftouriRouter.post('/ftouri/gift', async (req, res, next) => {
       targetId: destSnap.id,
       summary: `Gifted ${parsed.data.quantity} Ftouri tickets to ${dest.fullNameFr}.`,
       metadata: { quantity: parsed.data.quantity },
+    });
+
+    await notifyUsers([destSnap.id], {
+      title: 'تذاكر Ftouri جديدة',
+      body: `وصلوك ${parsed.data.quantity} تذاكر Ftouri من ${actor.fullNameFr}.`,
+      type: 'ftouri_gift',
+      data: { quantity: parsed.data.quantity },
     });
 
     res.status(201).json({ balance: balance - parsed.data.quantity, toName: dest.fullNameFr, quantity: parsed.data.quantity });

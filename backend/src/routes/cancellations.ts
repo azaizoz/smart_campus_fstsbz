@@ -116,7 +116,7 @@ cancellationsRouter.post('/cancellations', requireRole('professor'), async (req,
       title: 'حصة ملغاة',
       body: `تم إلغاء حصة ${payload.courseTitleFr} (${payload.courseCode}) ليوم ${payload.occurrenceDate}.`,
       type: 'cancellation',
-      data: { cancellationId: id, courseId: payload.courseId, groupId: payload.groupId, date: payload.occurrenceDate },
+      data: { cancellationId: id, entryId: timetableEntryId, courseId: payload.courseId, groupId: payload.groupId, date: payload.occurrenceDate, dayOfWeek: payload.dayOfWeek },
     });
 
     res.status(201).json({ cancellation: { id, ...payload } });
@@ -208,6 +208,23 @@ cancellationsRouter.delete('/cancellations/:id', async (req, res, next) => {
       targetId: id,
       summary: `Restored class on ${data.occurrenceDate}`,
     });
+
+    // Tell the group the class is back on (deep-links to Emploi that day).
+    if (data.groupId) {
+      await notifyGroupStudents(data.groupId as string, {
+        title: 'الحصة رجعت',
+        body: `رجعت حصة ${data.courseTitleFr ?? ''} (${data.courseCode ?? ''}) ليوم ${data.occurrenceDate}.`,
+        type: 'class_restored',
+        data: {
+          cancellationId: id,
+          entryId: data.timetableEntryId as string,
+          courseId: data.courseId as string,
+          groupId: data.groupId as string,
+          date: data.occurrenceDate as string,
+          dayOfWeek: data.dayOfWeek as number,
+        },
+      });
+    }
 
     res.json({ ok: true });
   } catch (err) {

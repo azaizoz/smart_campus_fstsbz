@@ -337,7 +337,7 @@ academicsRouter.post('/admin/timetable', requireRole('admin'), async (req, res, 
       title: 'حصة جديدة',
       body: `حصة جديدة: ${payload.courseTitleFr} (${payload.courseCode}) — ${dayNamesAr[payload.dayOfWeek]}، ${payload.roomLabel}`,
       type: 'slot_added',
-      data: { entryId: docRef.id, courseId: payload.courseId, groupId: payload.groupId },
+      data: { entryId: docRef.id, courseId: payload.courseId, groupId: payload.groupId, dayOfWeek: payload.dayOfWeek },
     });
 
     // Notify the professor that the admin added this slot for them
@@ -347,7 +347,7 @@ academicsRouter.post('/admin/timetable', requireRole('admin'), async (req, res, 
       type: 'slot_added',
       title: 'حصة جديدة',
       body: `تمت إضافة حصة ${course.titleFr} (${course.code}) — ${profDayAr} ${profTime(data.startMinute)}–${profTime(data.endMinute)}، قاعة ${data.roomLabel}`,
-      data: { entryId: docRef.id, groupId: data.groupId, courseId: data.courseId },
+      data: { entryId: docRef.id, groupId: data.groupId, courseId: data.courseId, dayOfWeek: data.dayOfWeek },
     });
 
     res.status(201).json({ entry: { id: docRef.id, ...payload } });

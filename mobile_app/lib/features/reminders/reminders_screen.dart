@@ -51,7 +51,19 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                   border: Border.all(color: Colors.red.shade200),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(state.error!, style: const TextStyle(color: Colors.red)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(state.error!,
+                          style: const TextStyle(color: Colors.red)),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.read(remindersProvider.notifier).loadReminders(),
+                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
+                    ),
+                  ],
+                ),
               ),
             TextField(
               controller: _titleController,
@@ -89,7 +101,9 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                         return;
                       }
                       setState(() => _busy = true);
-                      final err = await ref.read(remindersProvider.notifier).addReminder(
+                      final err = await ref
+                          .read(remindersProvider.notifier)
+                          .addReminder(
                             title,
                             _notesController.text.trim(),
                             _dueController.text.trim(),
@@ -129,12 +143,15 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 child: ListTile(
                   leading: Checkbox(
                     value: r.done,
-                    onChanged: (_) => ref.read(remindersProvider.notifier).toggleDone(r),
+                    onChanged: (_) =>
+                        ref.read(remindersProvider.notifier).toggleDone(r),
                   ),
                   title: Text(
                     r.title,
                     style: r.done
-                        ? const TextStyle(decoration: TextDecoration.lineThrough, color: Colors.grey)
+                        ? const TextStyle(
+                            decoration: TextDecoration.lineThrough,
+                            color: Colors.grey)
                         : null,
                   ),
                   subtitle: Text(
@@ -145,7 +162,9 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    onPressed: () => ref.read(remindersProvider.notifier).deleteReminder(r.id),
+                    onPressed: () => ref
+                        .read(remindersProvider.notifier)
+                        .deleteReminder(r.id),
                   ),
                 ),
               );
