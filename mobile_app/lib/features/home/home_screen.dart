@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../l10n/app_localizations.dart';
 import '../announcements/announcements_provider.dart';
+import '../chatbot/chatbot_provider.dart';
 import '../auth/auth_provider.dart';
 import '../exams/exams_provider.dart';
 import '../ftouri/ftouri_provider.dart';
@@ -225,8 +226,8 @@ class AccueilScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 if (profile != null)
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                     decoration: BoxDecoration(
                       color: const Color(0x33000000),
                       borderRadius: BorderRadius.circular(999),
@@ -342,8 +343,7 @@ class AccueilScreen extends ConsumerWidget {
               Container(
                 width: 9,
                 height: 9,
-                decoration:
-                    BoxDecoration(color: green, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: green, shape: BoxShape.circle),
               ),
               const SizedBox(width: 6),
               Text(
@@ -381,8 +381,8 @@ class AccueilScreen extends ConsumerWidget {
                     textDirection: TextDirection.ltr,
                     child: Text(
                       e.formattedTimeRange(),
-                      style: const TextStyle(
-                          color: AppColors.muted, fontSize: 13),
+                      style:
+                          const TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   ),
                 ],
@@ -423,8 +423,7 @@ class AccueilScreen extends ConsumerWidget {
               minHeight: 7,
               backgroundColor:
                   isDark ? const Color(0xFF3A3542) : const Color(0xFFDCE9F2),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.pink),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.pink),
             ),
           ),
         ],
@@ -446,29 +445,32 @@ class AccueilScreen extends ConsumerWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 6),
           decoration: _cardDecoration(context),
           child: Column(
             children: [
               Container(
-                width: 56,
-                height: 56,
+                width: 64,
+                height: 64,
                 decoration: BoxDecoration(
                   color: colors.bg,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, color: colors.icon, size: 27),
+                child: Icon(icon, color: colors.icon, size: 32),
               ),
               const SizedBox(height: 10),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                style: TextStyle(
-                  color: isDark ? AppColors.cream : AppColors.ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  height: 1.2,
+              SizedBox(
+                height: 34,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    color: isDark ? AppColors.cream : AppColors.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -532,6 +534,73 @@ class AccueilScreen extends ConsumerWidget {
               ),
             ),
             if (trailing != null) trailing,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Small morning-briefing entry (student): one line from
+  /// GET /ai/briefing when available, tap opens the AI compagnon.
+  Widget _briefingEntry(
+      BuildContext context, WidgetRef ref, bool isAr, bool isDark) {
+    final chat = ref.watch(chatbotProvider(const ChatScope()));
+    final b = chat.briefing;
+    final fg = isDark ? AppColors.cream : AppColors.ink;
+    final String subtitle;
+    if (b == null) {
+      subtitle = isAr
+          ? 'برنامجك، أقرب DS، و Ftouri في بلاصة وحدة'
+          : 'Ton jour, ton prochain DS et ton Ftouri en un coup d\'œil';
+    } else {
+      final parts = <String>[
+        isAr
+            ? '${b.sessionsToday.length} حصص اليوم'
+            : '${b.sessionsToday.length} cours aujourd\'hui',
+        if (b.nearestExam != null && b.nearestExam!.daysLeft != null)
+          'DS ${b.nearestExam!.courseName} · '
+              '${isAr ? 'بعد ${b.nearestExam!.daysLeft} أيام' : 'dans ${b.nearestExam!.daysLeft} j'}',
+        if (b.ftouriBalance != null) 'Ftouri ${b.ftouriBalance}',
+      ];
+      subtitle = parts.join(' · ');
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => context.push('/chatbot'),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : const Color(0xFFD6EAF3),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.teal, width: 1.2),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 20,
+              backgroundColor: AppColors.teal,
+              child: Icon(Icons.wb_sunny_outlined,
+                  color: AppColors.lime, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isAr ? 'ملخص صباحك' : 'Ton briefing du matin',
+                    style: TextStyle(
+                        color: fg, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: fg, height: 1.35)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
           ],
         ),
       ),
@@ -605,6 +674,10 @@ class AccueilScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _nextCourseCard(context, isAr, next),
+                      if (role == 'student') ...[
+                        const SizedBox(height: 16),
+                        _briefingEntry(context, ref, isAr, isDark),
+                      ],
                       const SizedBox(height: 16),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,9 +705,30 @@ class AccueilScreen extends ConsumerWidget {
                             label: isAr ? 'المساعد الذكي' : 'Assistant IA',
                             onTap: () => context.push('/chatbot'),
                           ),
+                          const SizedBox(width: 12),
+                          _quickTile(
+                            context,
+                            icon: Icons.groups_outlined,
+                            kind: 'yellow',
+                            label: isAr ? 'النوادي' : 'Clubs',
+                            onTap: () => context.push('/clubs'),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 24),
+                      if (role == 'student' || role == 'professor') ...[
+                        const SizedBox(height: 16),
+                        _missRow(
+                          context,
+                          icon: Icons.timer_outlined,
+                          kind: 'lime',
+                          title: 'Focus / تركيز',
+                          subtitle: isAr
+                              ? 'Pomodoro + موسيقى للمراجعة'
+                              : 'Pomodoro + musique pour réviser',
+                          onTap: () => context.push('/pomodoro'),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
                       Text(
                         isAr ? 'لا يفوتك' : 'À ne pas manquer',
                         style: TextStyle(
@@ -651,8 +745,7 @@ class AccueilScreen extends ConsumerWidget {
                           kind: 'yellow',
                           title:
                               '${(isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr).isNotEmpty ? (isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr) : nextExam.courseCode} — ${_examWhen(nextExam.date, isAr)}',
-                          subtitle:
-                              '${nextExam.start} · ${nextExam.roomLabel}',
+                          subtitle: '${nextExam.start} · ${nextExam.roomLabel}',
                           trailing: exams.remindedIds.contains(nextExam.id)
                               ? Container(
                                   padding: const EdgeInsets.symmetric(
@@ -727,9 +820,9 @@ class AccueilScreen extends ConsumerWidget {
                               ? 'إعلان الإدارة'
                               : "Annonce de l'administration",
                           subtitle: (isAr
-                                  ? latestAnn.titleAr
-                                  : latestAnn.titleFr)
-                              .isNotEmpty
+                                      ? latestAnn.titleAr
+                                      : latestAnn.titleFr)
+                                  .isNotEmpty
                               ? (isAr ? latestAnn.titleAr : latestAnn.titleFr)
                               : (isAr ? latestAnn.bodyAr : latestAnn.bodyFr),
                           trailing: const Icon(Icons.chevron_right,

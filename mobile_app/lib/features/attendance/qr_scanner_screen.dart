@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../auth/auth_provider.dart';
 import '../../core/services/connectivity_service.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/outbox.dart';
 import '../../core/theme/app_theme.dart';
 import 'attendance_service.dart';
@@ -102,7 +103,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
       if (!mounted) return;
       setState(() {
         _outcome = 'error';
-        _message = err.toString();
+        _message = friendlyErrorMessage(err, isAr: _isAr);
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -165,8 +166,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                   color: isDark ? AppColors.lime : const Color(0xFFE7F6C9),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.check,
-                    color: AppColors.ink, size: 26),
+                child: const Icon(Icons.check, color: AppColors.ink, size: 26),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -191,8 +191,8 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                               ? 'اليوم ${_timeLabel(_validatedAt!)}'
                               : "aujourd'hui ${_timeLabel(_validatedAt!)}",
                       ].join(' — '),
-                      style: const TextStyle(
-                          color: AppColors.muted, fontSize: 13),
+                      style:
+                          const TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   ],
                 ),
@@ -217,9 +217,8 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
           ),
         );
       }
-      final isWarning = _outcome == 'deja' ||
-          _outcome == 'expire' ||
-          _outcome == 'queued';
+      final isWarning =
+          _outcome == 'deja' || _outcome == 'expire' || _outcome == 'queued';
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -234,12 +233,8 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
               height: 52,
               decoration: BoxDecoration(
                 color: isWarning
-                    ? (isDark
-                        ? AppColors.yellow
-                        : const Color(0xFFFFEFC2))
-                    : (isDark
-                        ? AppColors.pink
-                        : const Color(0xFFF9DCEB)),
+                    ? (isDark ? AppColors.yellow : const Color(0xFFFFEFC2))
+                    : (isDark ? AppColors.pink : const Color(0xFFF9DCEB)),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
@@ -347,8 +342,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                           height: 220,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(24),
-                            border:
-                                Border.all(color: AppColors.lime, width: 3),
+                            border: Border.all(color: AppColors.lime, width: 3),
                           ),
                         ),
                       ),

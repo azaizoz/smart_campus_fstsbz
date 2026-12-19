@@ -4,7 +4,10 @@ import '../auth/auth_provider.dart';
 import 'support_provider.dart';
 
 class SupportScreen extends ConsumerStatefulWidget {
-  const SupportScreen({super.key});
+  const SupportScreen({super.key, this.highlightTicketId});
+
+  /// Ticket to surface first + outline (from a notification tap).
+  final String? highlightTicketId;
 
   @override
   ConsumerState<SupportScreen> createState() => _SupportScreenState();
@@ -71,7 +74,19 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                   border: Border.all(color: Colors.red.shade200),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(state.error!, style: const TextStyle(color: Colors.red)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(state.error!,
+                          style: const TextStyle(color: Colors.red)),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.read(supportProvider.notifier).loadTickets(),
+                      child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
+                    ),
+                  ],
+                ),
               ),
             TextField(
               controller: _subjectController,
@@ -97,11 +112,15 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                       final subject = _subjectController.text.trim();
                       final message = _messageController.text.trim();
                       if (subject.isEmpty || message.isEmpty) {
-                        _snack(isAr ? 'عمر الموضوع والرسالة' : 'Remplis le sujet et le message');
+                        _snack(isAr
+                            ? 'عمر الموضوع والرسالة'
+                            : 'Remplis le sujet et le message');
                         return;
                       }
                       setState(() => _busy = true);
-                      final err = await ref.read(supportProvider.notifier).createTicket(subject, message);
+                      final err = await ref
+                          .read(supportProvider.notifier)
+                          .createTicket(subject, message);
                       if (!mounted) return;
                       setState(() => _busy = false);
                       if (err == null) {
@@ -121,7 +140,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
               child: Text(isAr ? 'أرسل التذكرة' : 'Envoyer le ticket'),
             ),
             const SizedBox(height: 16),
-            Text(isAr ? 'تذاكري' : 'Mes tickets', style: Theme.of(context).textTheme.titleMedium),
+            Text(isAr ? 'تذاكري' : 'Mes tickets',
+                style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             if (state.loading && state.tickets.isEmpty)
               const Center(child: CircularProgressIndicator()),
@@ -132,9 +152,22 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                   child: Text(isAr ? 'لا توجد تذاكر' : 'Aucun ticket'),
                 ),
               ),
-            ...state.tickets.map((t) {
+            ...([...state.tickets]
+                  ..sort((x, y) => x.id == widget.highlightTicketId
+                      ? -1
+                      : y.id == widget.highlightTicketId
+                          ? 1
+                          : 0))
+                .map((t) {
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
+                shape: t.id == widget.highlightTicketId
+                    ? RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(
+                            color: Color(0xFF1974A0), width: 2),
+                      )
+                    : null,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -144,17 +177,20 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text(t.subject, style: Theme.of(context).textTheme.titleMedium),
+                            child: Text(t.subject,
+                                style: Theme.of(context).textTheme.titleMedium),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: _statusColor(t.status).withOpacity(0.1),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
                               _statusLabel(t.status, isAr),
-                              style: TextStyle(fontSize: 11, color: _statusColor(t.status)),
+                              style: TextStyle(
+                                  fontSize: 11, color: _statusColor(t.status)),
                             ),
                           ),
                         ],
@@ -166,11 +202,20 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.indigo.shade50,
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF2A3548)
+                                    : const Color(0xFFD9EAF5),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             '${isAr ? 'رد الأدمن: ' : 'Réponse admin : '}${t.adminReply!}',
+                            style: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : const Color(0xFF16141A),
+                            ),
                           ),
                         ),
                       ],
@@ -178,7 +223,9 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            t.createdAt!.length >= 10 ? t.createdAt!.substring(0, 10) : t.createdAt!,
+                            t.createdAt!.length >= 10
+                                ? t.createdAt!.substring(0, 10)
+                                : t.createdAt!,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),

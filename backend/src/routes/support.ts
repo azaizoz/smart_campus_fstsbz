@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { adminDb } from '../config/firebase.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { writeAuditLog } from '../services/audit.js';
+import { notifyUsers } from './notifications.js';
 
 export const supportRouter = Router();
 
@@ -141,6 +142,18 @@ supportRouter.patch('/support/tickets/:id', requireRole('admin'), async (req, re
       targetId: ref.id,
       summary: `Updated support ticket ${ref.id} (${parsed.data.status ?? 'reply'}).`,
     });
+    // Notify the student (deep-links to their ticket).
+    const studentId = snap.data()?.studentId as string | undefined;
+    if (studentId && (parsed.data.adminReply || parsed.data.status)) {
+      await notifyUsers([studentId], {
+        title: 'رد على تذكرتك',
+        body: parsed.data.adminReply
+          ? `رد الأدمن على «${snap.data()?.subject ?? ''}»`
+          : `تغيّرت حالة تذكرتك «${snap.data()?.subject ?? ''}»`,
+        type: 'support_reply',
+        data: { ticketId: ref.id },
+      });
+    }
     const updated = await ref.get();
     res.json({ ticket: toJson(ref.id, updated.data()!) });
   } catch (err) {

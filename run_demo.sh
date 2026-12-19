@@ -76,7 +76,8 @@ start_bg backend 4001 npm --prefix "$ROOT/backend" run dev
 wait_port "Backend" 4001 60
 
 echo "[3/5] Demo data (seed)"
-if curl -s "http://127.0.0.1:9099/emulator/v1/projects/mon-compus/accounts" | grep -q "admin@moncampus.local"; then
+ACCOUNTS_JSON="$(curl -s "http://127.0.0.1:9099/emulator/v1/projects/mon-compus/accounts")"
+if echo "$ACCOUNTS_JSON" | grep -q "admin@moncampus.local" && echo "$ACCOUNTS_JSON" | grep -q "club.air@moncampus.local"; then
   echo "  --  demo accounts already exist, skipping seed"
 else
   echo "  ..  running seed"

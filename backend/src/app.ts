@@ -18,6 +18,9 @@ import { notificationsRouter } from './routes/notifications.js';
 import { examsRouter } from './routes/exams.js';
 import { roomsRouter } from './routes/rooms.js';
 import { authRouter } from './routes/auth.js';
+import { coursRouter } from './routes/cours.js';
+import { aiRouter } from './routes/ai.js';
+import { youtubeListRouter } from './routes/youtubeList.js';
 
 export function createApp() {
   const app = express();
@@ -29,7 +32,13 @@ export function createApp() {
       credentials: false,
     }),
   );
-  app.use(express.json({ limit: '256kb' }));
+  // Club image uploads carry base64 and get their own larger parser
+  // on the route (see routes/clubs.ts); everything else stays at 256kb.
+  const jsonParser = express.json({ limit: '256kb' });
+  app.use((req, res, next) => {
+    if (/^\/api\/clubs\/[^/]+\/(image|publications(\/[^/]+)?)$/.test(req.path)) return next();
+    return jsonParser(req, res, next);
+  });
 
   app.get('/health', (_req, res) => {
     res.json({
@@ -70,8 +79,20 @@ app.use('/api', chatbotRouter);
 app.use('/api', notificationsRouter);
 app.use('/api', examsRouter);
 app.use('/api', roomsRouter);
+  app.use('/api', coursRouter);
+  app.use('/api', aiRouter);
+  app.use('/api', youtubeListRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const type = (err as { type?: string })?.type;
+    if (type === 'entity.too.large') {
+      res.status(413).json({ error: 'PAYLOAD_TOO_LARGE', message: 'Request body too large.' });
+      return;
+    }
+    if (type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'INVALID_JSON', message: 'Request body is not valid JSON.' });
+      return;
+    }
     const message = err instanceof Error ? err.message : 'Internal server error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });
   });

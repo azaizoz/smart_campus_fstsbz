@@ -5,7 +5,10 @@ import 'announcements_provider.dart';
 import '../../core/widgets/load_error_view.dart';
 
 class AnnouncementsScreen extends ConsumerWidget {
-  const AnnouncementsScreen({super.key});
+  const AnnouncementsScreen({super.key, this.highlightId});
+
+  /// Announcement to surface first + outline (from a notification tap).
+  final String? highlightId;
 
   String _scopeLabel(String scope, bool isAr) {
     switch (scope) {
@@ -28,7 +31,8 @@ class AnnouncementsScreen extends ConsumerWidget {
         title: Text(isAr ? 'الإعلانات' : 'Annonces'),
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(announcementsProvider.notifier).loadAnnouncements(),
+        onRefresh: () =>
+            ref.read(announcementsProvider.notifier).loadAnnouncements(),
         child: Builder(
           builder: (context) {
             if (state.loading && state.announcements.isEmpty) {
@@ -36,7 +40,9 @@ class AnnouncementsScreen extends ConsumerWidget {
             }
             if (state.error != null && state.announcements.isEmpty) {
               return LoadErrorView(
-                onRetry: () => ref.read(announcementsProvider.notifier).loadAnnouncements(),
+                onRetry: () => ref
+                    .read(announcementsProvider.notifier)
+                    .loadAnnouncements(),
               );
             }
             if (state.announcements.isEmpty) {
@@ -47,13 +53,28 @@ class AnnouncementsScreen extends ConsumerWidget {
                 ),
               );
             }
+            final items = [...state.announcements];
+            if (highlightId != null) {
+              items.sort((x, y) => x.id == highlightId
+                  ? -1
+                  : y.id == highlightId
+                      ? 1
+                      : 0);
+            }
             return ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: state.announcements.length,
+              itemCount: items.length,
               itemBuilder: (context, index) {
-                final a = state.announcements[index];
+                final a = items[index];
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
+                  shape: a.id == highlightId
+                      ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: const BorderSide(
+                              color: Color(0xFF1974A0), width: 2),
+                        )
+                      : null,
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -63,19 +84,24 @@ class AnnouncementsScreen extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: Colors.indigo.shade50,
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
                                 _scopeLabel(a.targetScope, isAr),
-                                style: TextStyle(fontSize: 11, color: Colors.indigo.shade700),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.indigo.shade700),
                               ),
                             ),
                             if (a.createdAt != null)
                               Text(
-                                a.createdAt!.length >= 10 ? a.createdAt!.substring(0, 10) : a.createdAt!,
+                                a.createdAt!.length >= 10
+                                    ? a.createdAt!.substring(0, 10)
+                                    : a.createdAt!,
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                           ],

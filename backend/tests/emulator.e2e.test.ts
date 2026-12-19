@@ -134,5 +134,15 @@ describe.skipIf(!HAS_EMULATOR)('Phase 3 Vertical Slice End-to-End (Auth + Firest
       }),
     });
     expect(createRes.status).toBe(201);
+
+    // Clean up so reruns do not conflict with this entry.
+    const created = (await createRes.json()) as { entry?: { id?: string } };
+    if (created.entry?.id) {
+      const delRes = await fetch(`${baseUrl}/admin/timetable/${created.entry.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect([200, 204]).toContain(delRes.status);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/offline_cache.dart';
 import '../auth/auth_provider.dart';
 
@@ -17,7 +18,8 @@ class GradesState {
   });
 
   double? get semesterAverage {
-    final avgs = grades.where((g) => g.average != null).map((g) => g.average!).toList();
+    final avgs =
+        grades.where((g) => g.average != null).map((g) => g.average!).toList();
     if (avgs.isEmpty) return null;
     final sum = avgs.reduce((a, b) => a + b);
     return (sum / avgs.length * 100).round() / 100;
@@ -59,7 +61,8 @@ class GradesNotifier extends StateNotifier<GradesState> {
       state = GradesState(
         grades: state.grades,
         loading: false,
-        error: err.toString(),
+        error: friendlyErrorMessage(err,
+            isAr: _ref.read(localeProvider).languageCode == 'ar'),
       );
     }
   }

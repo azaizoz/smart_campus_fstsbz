@@ -11,7 +11,7 @@ notificationsRouter.use(requireAuth);
 export interface NotifyPayload {
   title: string;
   body: string;
-  type: 'cancellation' | 'slot_added' | 'grade_published' | 'exam_created' | 'announcement' | 'general';
+  type: 'cancellation' | 'class_restored' | 'slot_added' | 'grade_published' | 'exam_created' | 'announcement' | 'club_publication' | 'cours_published' | 'support_reply' | 'ftouri_gift' | 'general';
   data?: Record<string, string | number | boolean>;
 }
 
@@ -40,6 +40,21 @@ notificationsRouter.post('/notifications/token', async (req, res, next) => {
       { merge: true },
     );
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Logout: remove this device's token registrations for the caller.
+notificationsRouter.delete('/notifications/token', async (req, res, next) => {
+  try {
+    const user = req.actor!;
+    const snap = await adminDb
+      .collection('fcm_tokens')
+      .where('uid', '==', user.uid)
+      .get();
+    await Promise.all(snap.docs.map((d) => d.ref.delete()));
+    res.json({ ok: true, removed: snap.size });
   } catch (err) {
     next(err);
   }
@@ -93,21 +108,25 @@ export async function notifyUsers(uids: string[], payload: NotifyPayload): Promi
     for (const [k, v] of Object.entries(payload.data ?? {})) data[k] = String(v);
 
     // 1. Inbox record (works everywhere, including the emulator).
-    const batch = adminDb.batch();
-    for (const uid of uniqueUids) {
-      const ref = adminDb.collection('notification_outbox').doc();
-      batch.set(ref, {
-        id: ref.id,
-        recipientUid: uid,
-        title: payload.title,
-        body: payload.body,
-        type: payload.type,
-        data,
-        isRead: false,
-        createdAt: now,
-      });
+    // Chunked: a Firestore batch holds at most 500 writes, and a club
+    // publication notifies every student and professor.
+    for (let i = 0; i < uniqueUids.length; i += 400) {
+      const batch = adminDb.batch();
+      for (const uid of uniqueUids.slice(i, i + 400)) {
+        const ref = adminDb.collection('notification_outbox').doc();
+        batch.set(ref, {
+          id: ref.id,
+          recipientUid: uid,
+          title: payload.title,
+          body: payload.body,
+          type: payload.type,
+          data,
+          isRead: false,
+          createdAt: now,
+        });
+      }
+      await batch.commit();
     }
-    await batch.commit();
 
     // 2. Push via FCM (real Firebase only).
     try {

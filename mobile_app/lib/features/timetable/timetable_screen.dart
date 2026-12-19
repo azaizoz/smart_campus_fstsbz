@@ -5,6 +5,7 @@ import '../../core/contracts/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/load_error_view.dart';
+import '../attendance/presence_provider.dart';
 import '../auth/auth_provider.dart';
 import 'timetable_provider.dart';
 
@@ -13,7 +14,11 @@ import 'timetable_provider.dart';
 /// (Lun–Sam with dates), timeline rows with time column and session
 /// cards (type chip, « Maintenant » marker, « Annulé » state).
 class TimetableScreen extends ConsumerStatefulWidget {
-  const TimetableScreen({super.key});
+  const TimetableScreen({super.key, this.initialDay});
+
+  /// Weekday to open on (1=Mon..6=Sat), e.g. from a cancellation
+  /// notification. Null = today.
+  final int? initialDay;
 
   @override
   ConsumerState<TimetableScreen> createState() => _TimetableScreenState();
@@ -27,7 +32,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   void initState() {
     super.initState();
     final today = DateTime.now().weekday;
-    _selectedDay = today > 6 ? 1 : today;
+    final wanted = widget.initialDay;
+    _selectedDay = (wanted != null && wanted >= 1 && wanted <= 6)
+        ? wanted
+        : (today > 6 ? 1 : today);
   }
 
   DateTime get _monday {
@@ -81,6 +89,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(timetableProvider);
+    final presence = ref.watch(presenceProvider).presence;
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
     final profile = ref.watch(authProvider).profile;
     final role = profile?.role;
@@ -126,8 +135,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         ),
         child: Text(
           _typeLabel(entry.sessionType, isAr),
-          style: TextStyle(
-              color: fg, fontWeight: FontWeight.bold, fontSize: 12),
+          style:
+              TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 12),
         ),
       );
     }
@@ -146,6 +155,20 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
           !isCancelled &&
           nowMinute >= entry.startMinute &&
           nowMinute < entry.endMinute;
+
+      // Point vert: recorded status for this occurrence, else grey
+      // « À venir » while the session is still ahead. Cancelled
+      // sessions and past unrecorded sessions show no dot.
+      String? presenceStatus;
+      if (role == 'student' && !isCancelled) {
+        presenceStatus = presence.statusFor(entry.id, selectedDateStr);
+        final todayStr = _dateStr(DateTime(now.year, now.month, now.day));
+        final stillAhead = selectedDateStr.compareTo(todayStr) > 0 ||
+            (isToday && nowMinute < entry.endMinute);
+        if (presenceStatus == null && stillAhead) {
+          presenceStatus = 'upcoming';
+        }
+      }
 
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
@@ -172,8 +195,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     Text(
                       _timeLabel(entry.endMinute),
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(
-                          color: AppColors.muted, fontSize: 12),
+                      style:
+                          const TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -237,6 +260,42 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                       ),
                                     ),
                                   ],
+                                  if (presenceStatus != null) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: presenceStatus == 'present'
+                                            ? (isDark
+                                                ? AppColors.lime
+                                                : const Color(0xFF65A30D))
+                                            : presenceStatus == 'absent'
+                                                ? AppColors.pink
+                                                : AppColors.muted,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      presenceStatus == 'present'
+                                          ? (isAr ? 'حاضر' : 'Présent')
+                                          : presenceStatus == 'absent'
+                                              ? (isAr ? 'غايب' : 'Absent')
+                                              : (isAr ? 'قادمة' : 'À venir'),
+                                      style: TextStyle(
+                                        color: presenceStatus == 'present'
+                                            ? (isDark
+                                                ? AppColors.lime
+                                                : const Color(0xFF65A30D))
+                                            : presenceStatus == 'absent'
+                                                ? AppColors.pink
+                                                : AppColors.muted,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                   if (isCancelled) ...[
                                     const SizedBox(width: 8),
                                     Container(
@@ -292,6 +351,24 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  const Icon(Icons.person_outline,
+                                      size: 16, color: AppColors.muted),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      isAr && entry.professorNameAr.isNotEmpty
+                                          ? entry.professorNameAr
+                                          : entry.professorNameFr,
+                                      style: const TextStyle(
+                                          color: AppColors.muted, fontSize: 13),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
                               if (isCancelled &&
                                   cancelled.reason.isNotEmpty) ...[
                                 const SizedBox(height: 4),
@@ -342,8 +419,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       bottomNavigationBar: const AppBottomNav(current: AppTab.timetable),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () =>
-              ref.read(timetableProvider.notifier).loadTimetable(),
+          onRefresh: () async {
+            await ref.read(timetableProvider.notifier).loadTimetable();
+            await ref.read(presenceProvider.notifier).loadPresence();
+          },
           child: Builder(
             builder: (context) {
               if (state.loading && state.entries.isEmpty) {
@@ -417,8 +496,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             onTap: () => setState(() => _selectedDay = day),
                             borderRadius: BorderRadius.circular(16),
                             child: Container(
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 10),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
                                 color: day == _selectedDay
                                     ? AppColors.teal
@@ -428,9 +506,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                   color: day == _selectedDay && !isDark
                                       ? AppColors.ink
                                       : borderColor,
-                                  width: day == _selectedDay && !isDark
-                                      ? 1.5
-                                      : 1,
+                                  width:
+                                      day == _selectedDay && !isDark ? 1.5 : 1,
                                 ),
                                 boxShadow: day == _selectedDay && !isDark
                                     ? const [

@@ -272,6 +272,28 @@ class MatieresScreen extends ConsumerWidget {
                                           fontSize: 13,
                                         ),
                                       ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.person_outline,
+                                              size: 15,
+                                              color: AppColors.muted),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              isAr &&
+                                                      m.professorAr.isNotEmpty
+                                                  ? m.professorAr
+                                                  : m.professorFr,
+                                              style: const TextStyle(
+                                                color: AppColors.muted,
+                                                fontSize: 13,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),

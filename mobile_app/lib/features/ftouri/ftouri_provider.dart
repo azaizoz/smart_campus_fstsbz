@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../auth/auth_provider.dart';
 
 class FtouriState {
@@ -67,7 +68,10 @@ class FtouriNotifier extends StateNotifier<FtouriState> {
         loading: false,
       );
     } catch (err) {
-      state = state.copyWith(loading: false, error: err.toString());
+      state = state.copyWith(
+          loading: false,
+          error: friendlyErrorMessage(err,
+              isAr: _ref.read(localeProvider).languageCode == 'ar'));
     }
   }
 
@@ -75,12 +79,15 @@ class FtouriNotifier extends StateNotifier<FtouriState> {
   Future<String?> purchase(int packSize) async {
     try {
       final api = _ref.read(apiClientProvider);
-      final res = await api.postJson('/ftouri/purchase', {'packSize': packSize});
-      state = state.copyWith(balance: (res['balance'] as num?)?.toInt() ?? state.balance);
+      final res =
+          await api.postJson('/ftouri/purchase', {'packSize': packSize});
+      state = state.copyWith(
+          balance: (res['balance'] as num?)?.toInt() ?? state.balance);
       await loadAll();
       return null;
     } catch (err) {
-      return err.toString();
+      return friendlyErrorMessage(err,
+          isAr: _ref.read(localeProvider).languageCode == 'ar');
     }
   }
 
@@ -98,7 +105,9 @@ class FtouriNotifier extends StateNotifier<FtouriState> {
       state = state.copyWith(lastCode: code);
       return code;
     } catch (err) {
-      state = state.copyWith(error: err.toString());
+      state = state.copyWith(
+          error: friendlyErrorMessage(err,
+              isAr: _ref.read(localeProvider).languageCode == 'ar'));
       return null;
     }
   }
@@ -107,12 +116,15 @@ class FtouriNotifier extends StateNotifier<FtouriState> {
   Future<String?> gift(String to, int quantity) async {
     try {
       final api = _ref.read(apiClientProvider);
-      final res = await api.postJson('/ftouri/gift', {'to': to, 'quantity': quantity});
-      state = state.copyWith(balance: (res['balance'] as num?)?.toInt() ?? state.balance);
+      final res =
+          await api.postJson('/ftouri/gift', {'to': to, 'quantity': quantity});
+      state = state.copyWith(
+          balance: (res['balance'] as num?)?.toInt() ?? state.balance);
       await loadAll();
       return null;
     } catch (err) {
-      return err.toString();
+      return friendlyErrorMessage(err,
+          isAr: _ref.read(localeProvider).languageCode == 'ar');
     }
   }
 }

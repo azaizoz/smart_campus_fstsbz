@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/services/outbox.dart';
 import '../auth/auth_provider.dart';
@@ -30,11 +31,17 @@ class SupportNotifier extends StateNotifier<SupportState> {
       final data = await api.getJson('/support/tickets');
       final rawList = data['tickets'] as List<dynamic>? ?? [];
       state = SupportState(
-        tickets: rawList.map((e) => SupportTicket.fromJson(e as Map<String, dynamic>)).toList(),
+        tickets: rawList
+            .map((e) => SupportTicket.fromJson(e as Map<String, dynamic>))
+            .toList(),
         loading: false,
       );
     } catch (err) {
-      state = SupportState(tickets: state.tickets, loading: false, error: err.toString());
+      state = SupportState(
+          tickets: state.tickets,
+          loading: false,
+          error: friendlyErrorMessage(err,
+              isAr: _ref.read(localeProvider).languageCode == 'ar'));
     }
   }
 
@@ -46,7 +53,9 @@ class SupportNotifier extends StateNotifier<SupportState> {
       'message': message,
     };
     if (!_ref.read(connectivityProvider)) {
-      await _ref.read(outboxProvider.notifier).enqueue('ticket_create', payload);
+      await _ref
+          .read(outboxProvider.notifier)
+          .enqueue('ticket_create', payload);
       return 'queued';
     }
     try {
@@ -55,7 +64,8 @@ class SupportNotifier extends StateNotifier<SupportState> {
       await loadTickets();
       return null;
     } catch (err) {
-      return err.toString();
+      return friendlyErrorMessage(err,
+          isAr: _ref.read(localeProvider).languageCode == 'ar');
     }
   }
 }

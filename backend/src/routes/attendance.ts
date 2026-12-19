@@ -32,6 +32,7 @@ import {
  *   PUT  /api/attendance/mark           (manual present/absent)
  *   POST /api/attendance/sheet/validate (manual sheet, records absents)
  *   POST /api/attendance/sheet/mark-all (whole roster present, one batch)
+ *   GET  /api/attendance/mine          (student own presence summary)
  *
  * Storage (collections already reserved in `firebase/firestore.rules` and
  * `firebase/firestore.indexes.json` — no rules change was needed):
@@ -1018,6 +1019,147 @@ attendanceRouter.get('/attendance/classes', requireRole('professor'), async (req
       );
 
     res.json({ classes: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+
+// --- My presence (student) ---
+// Point vert: the caller's own attendance, derived from the existing
+// attendance_records (present/absent written at QR close / manual
+// validation). Rates count CLOSED sessions only, like /attendance/classes:
+// absences exist in the DB only once a session is closed, so an open
+// session scan must not inflate the rate. The sessions/recent lists keep
+// every record so the app can show the green dot right after a scan.
+// Cancelled or unheld sessions have no records, so nothing is fabricated.
+
+attendanceRouter.get('/attendance/mine', requireRole('student'), async (req, res, next) => {
+  try {
+    const actor = req.actor!;
+    const recordsSnap = await adminDb
+      .collection('attendance_records')
+      .where('studentId', '==', actor.uid)
+      .get();
+
+    // One record per occurrence (timetableEntryId + sessionDate): if the
+    // professor reopened a session, the latest record wins.
+    const byOccurrence = new Map<string, FirestoreData>();
+    for (const doc of recordsSnap.docs) {
+      const r = doc.data();
+      if (r.status !== 'present' && r.status !== 'absent') continue;
+      const key = `${r.timetableEntryId}_${r.sessionDate}`;
+      const existing = byOccurrence.get(key);
+      const ms = r.markedAtMs ?? r.scannedAtMs ?? millis(r.markedAt);
+      const existingMs = existing
+        ? (existing.markedAtMs ?? existing.scannedAtMs ?? millis(existing.markedAt))
+        : -1;
+      if (!existing || ms >= existingMs) byOccurrence.set(key, r);
+    }
+    const records = [...byOccurrence.values()];
+
+    // Session docs carry the course titles and the open/closed status.
+    const sessionIds = [...new Set(records.map((r) => r.sessionId as string))];
+    const sessionsById = new Map<string, FirestoreData>();
+    for (let i = 0; i < sessionIds.length; i += 100) {
+      const refs = sessionIds
+        .slice(i, i + 100)
+        .map((id) => adminDb.collection('attendance_sessions').doc(id));
+      const snaps = await adminDb.getAll(...refs);
+      for (const snap of snaps) {
+        if (snap.exists) sessionsById.set(snap.id, snap.data()!);
+      }
+    }
+
+    interface CoursePresence {
+      courseId: string;
+      courseCode: string;
+      courseName: string;
+      courseNameAr: string;
+      present: number;
+      absent: number;
+      lastSession: { date: string; status: string } | null;
+    }
+    const courses = new Map<string, CoursePresence>();
+    let overallPresent = 0;
+    let overallAbsent = 0;
+
+    const sorted = [...records].sort((a, b) =>
+      String(a.sessionDate).localeCompare(String(b.sessionDate)),
+    );
+    for (const r of sorted) {
+      const session = sessionsById.get(r.sessionId);
+      let course = courses.get(r.courseId);
+      if (!course) {
+        course = {
+          courseId: r.courseId,
+          courseCode: r.courseCode ?? '',
+          courseName: session?.courseTitleFr ?? r.courseCode ?? r.courseId,
+          courseNameAr: session?.courseTitleAr ?? session?.courseTitleFr ?? r.courseCode ?? r.courseId,
+          present: 0,
+          absent: 0,
+          lastSession: null,
+        };
+        courses.set(r.courseId, course);
+      }
+      course.lastSession = { date: r.sessionDate, status: r.status };
+      if (session?.status === 'closed') {
+        if (r.status === 'present') {
+          course.present += 1;
+          overallPresent += 1;
+        } else {
+          course.absent += 1;
+          overallAbsent += 1;
+        }
+      }
+    }
+
+    const rate = (present: number, absent: number): number | null => {
+      const total = present + absent;
+      return total > 0 ? Math.round((present / total) * 100) : null;
+    };
+
+    const recent = [...records]
+      .sort((a, b) => {
+        const byDate = String(b.sessionDate).localeCompare(String(a.sessionDate));
+        if (byDate !== 0) return byDate;
+        return (b.markedAtMs ?? 0) - (a.markedAtMs ?? 0);
+      })
+      .slice(0, 10)
+      .map((r) => {
+        const session = sessionsById.get(r.sessionId);
+        return {
+          date: r.sessionDate,
+          courseId: r.courseId,
+          courseName: session?.courseTitleFr ?? r.courseCode ?? r.courseId,
+          courseNameAr: session?.courseTitleAr ?? session?.courseTitleFr ?? r.courseCode ?? r.courseId,
+          status: r.status,
+          timetableEntryId: r.timetableEntryId,
+        };
+      });
+
+    res.json({
+      overall: {
+        present: overallPresent,
+        absent: overallAbsent,
+        total: overallPresent + overallAbsent,
+        rate: rate(overallPresent, overallAbsent),
+      },
+      courses: [...courses.values()]
+        .map((c) => ({
+          ...c,
+          total: c.present + c.absent,
+          rate: rate(c.present, c.absent),
+        }))
+        .sort((a, b) => a.courseName.localeCompare(b.courseName)),
+      recent,
+      sessions: records.map((r) => ({
+        timetableEntryId: r.timetableEntryId,
+        sessionDate: r.sessionDate,
+        status: r.status,
+        courseId: r.courseId,
+      })),
+    });
   } catch (err) {
     next(err);
   }

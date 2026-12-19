@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/home_widgets.dart';
 import '../../core/contracts/models.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/offline_cache.dart';
 import '../../core/services/push_messaging.dart';
+import '../../core/services/user_scope.dart';
 
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
 
@@ -81,9 +83,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final data = await api.getJson('/me');
       final profile = StudentProfile.fromMeResponse(data);
 
-      // Professors also use the app now, to generate QR attendance codes
-      // (Phase 4). Only admins stay on the web dashboard.
-      if (profile.role != 'student' && profile.role != 'professor') {
+      // Professors use the app for QR attendance; club_admin accounts
+      // manage their club page in-app. Only app admins stay on the web.
+      if (profile.role != 'student' &&
+          profile.role != 'professor' &&
+          profile.role != 'club_admin') {
         await _clearCachedProfile();
         await FirebaseAuth.instance.signOut();
         state = const AuthState(
@@ -141,12 +145,31 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> _saveCachedProfile(Map<String, dynamic> data) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('cached_profile', jsonEncode(data));
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    await prefs.setString(UserScope.activeUidKey, uid);
+    await prefs.setString('cached_profile_$uid', jsonEncode(data));
+    await prefs.remove('cached_profile');
   }
 
   Future<StudentProfile?> _loadCachedProfile() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('cached_profile');
+    // Only ever the signed-in account's own cached profile.
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    var raw = prefs.getString('cached_profile_$uid');
+    if (raw == null) {
+      // Legacy unkeyed cache: accept only if it is this account.
+      final legacy = prefs.getString('cached_profile');
+      if (legacy != null) {
+        try {
+          final parsed = StudentProfile.fromMeResponse(
+              jsonDecode(legacy) as Map<String, dynamic>);
+          if (parsed.uid == uid) raw = legacy;
+        } catch (_) {}
+        await prefs.remove('cached_profile');
+      }
+    }
     if (raw == null || raw.isEmpty) return null;
     try {
       return StudentProfile.fromMeResponse(
@@ -159,7 +182,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> _clearCachedProfile() async {
     final prefs = await SharedPreferences.getInstance();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) await prefs.remove('cached_profile_$uid');
     await prefs.remove('cached_profile');
+    await prefs.remove(UserScope.activeUidKey);
   }
 
   Future<void> setLanguage(String localeCode) async {
@@ -189,6 +215,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> signOut() async {
     final uid = state.profile?.uid;
+    // Unregister this device's push token from the account so the
+    // next account on this phone never receives its pushes.
+    try {
+      await _ref.read(apiClientProvider).deleteJson('/notifications/token');
+    } catch (_) {}
+    // Home-screen widgets must not keep personal data after logout.
+    await HomeWidgets.clear();
     await _clearCachedProfile();
     await FirebaseAuth.instance.signOut();
     state = const AuthState(loading: false);

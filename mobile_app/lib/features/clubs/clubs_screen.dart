@@ -1,135 +1,514 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../auth/auth_provider.dart';
-import 'clubs_provider.dart';
-import '../../core/widgets/load_error_view.dart';
+import 'package:go_router/go_router.dart';
 
-class ClubsScreen extends ConsumerWidget {
-  const ClubsScreen({super.key});
+import '../../core/contracts/models.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/load_error_view.dart';
+import '../auth/auth_provider.dart';
+import 'club_widgets.dart';
+import 'clubs_provider.dart';
+
+/// Clubs directory: search + category filters + cards. « Rejoindre » opens
+/// the club's external link; without a link it joins inside Mon Campus.
+/// Professors can join too; a club_admin lands on their own club.
+class ClubsScreen extends ConsumerStatefulWidget {
+  final int initialTab;
+  const ClubsScreen({super.key, this.initialTab = 0});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ClubsScreen> createState() => _ClubsScreenState();
+}
+
+class _ClubsScreenState extends ConsumerState<ClubsScreen> {
+  String _query = '';
+  String _category = '';
+  late int _tab = widget.initialTab; // 0 = Clubs, 1 = Actualités
+
+  Future<void> _onJoinPressed(Club club, bool isAr) async {
+    final online = ref.read(connectivityProvider);
+    if (club.joinUrl.isNotEmpty) {
+      if (!online) {
+        _snack(isAr
+            ? 'لازم connexion باش تفتح موقع النادي'
+            : 'Il faut une connexion pour ouvrir le site du club');
+        return;
+      }
+      final ok = await openClubLink(club.joinUrl);
+      if (!ok && mounted) {
+        _snack(isAr ? 'ما نجمناش نفتحو الرابط' : "Impossible d'ouvrir le lien");
+      }
+      return;
+    }
+    final err = await ref.read(clubsProvider.notifier).joinClub(club.id);
+    if (err != null && mounted) {
+      _snack(
+          isAr ? 'صارت مشكلة، عاود حاول' : 'Une erreur est survenue, réessaie');
+    }
+  }
+
+  Future<void> _confirmLogout(bool isAr) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isAr ? 'تسجيل الخروج' : 'Se déconnecter'),
+        content: Text(isAr
+            ? 'سيتم حذف البيانات المخزنة على هذا الهاتف.'
+            : 'Les données enregistrées sur ce téléphone seront supprimées.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(isAr ? 'إلغاء' : 'Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(isAr ? 'خروج' : 'Déconnexion'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      ref.read(authProvider.notifier).signOut();
+    }
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _confirmDeletePublication(ClubPublication pub, bool isAr) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isAr ? 'مسح المنشور' : 'Supprimer la publication'),
+        content: Text(isAr
+            ? 'متأكد تحب تمسح المنشور هذا؟'
+            : 'Tu es sûr de vouloir supprimer cette publication ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(isAr ? 'إلغاء' : 'Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.pink,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(isAr ? 'امسح' : 'Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final err = await ref
+        .read(publicationsProvider.notifier)
+        .deletePublication(pub.clubId, pub.id);
+    if (!mounted) return;
+    _snack(err == null
+        ? (isAr ? 'تمسح المنشور' : 'Publication supprimée')
+        : (isAr
+            ? 'صارت مشكلة، عاود حاول'
+            : 'Une erreur est survenue, réessaie'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(clubsProvider);
+    final publicationsState = ref.watch(publicationsProvider);
+    final profile = ref.watch(authProvider).profile;
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
-    final role = ref.watch(authProvider).profile?.role;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark ? AppColors.darkSurface : Colors.white;
+    final borderColor =
+        isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
+    final textColor = isDark ? AppColors.cream : AppColors.ink;
+
+    var clubs = state.clubs.where((c) {
+      if (_category.isNotEmpty && c.category != _category) return false;
+      if (_query.isNotEmpty) {
+        final hay = '${c.nameFr} ${c.nameAr} ${c.displayShort}'.toLowerCase();
+        if (!hay.contains(_query.toLowerCase())) return false;
+      }
+      return true;
+    }).toList();
+    // Member clubs (and the club_admin's own club) first.
+    clubs.sort((a, b) {
+      final aOwn = profile?.clubId == a.id ? 1 : 0;
+      final bOwn = profile?.clubId == b.id ? 1 : 0;
+      return (bOwn - aOwn) * 2 + (_b2i(b.isMember) - _b2i(a.isMember));
+    });
 
     return Scaffold(
       appBar: AppBar(
         title: Text(isAr ? 'النوادي' : 'Clubs'),
+        actions: [
+          if (profile?.role == 'club_admin') ...[
+            IconButton(
+              icon: const Icon(Icons.more_horiz),
+              tooltip: isAr ? 'المزيد' : 'Plus',
+              onPressed: () => context.push('/club-plus'),
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: isAr ? 'تسجيل الخروج' : 'Se déconnecter',
+              onPressed: () => _confirmLogout(isAr),
+            ),
+          ],
+        ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(clubsProvider.notifier).loadClubs(),
+        onRefresh: () async {
+          await ref.read(clubsProvider.notifier).loadClubs();
+          await ref.read(publicationsProvider.notifier).loadPublications();
+        },
         child: Builder(
           builder: (context) {
-            if (state.loading && state.clubs.isEmpty) {
+            if (_tab == 0 && state.loading && state.clubs.isEmpty) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (state.error != null && state.clubs.isEmpty) {
+            if (_tab == 0 && state.error != null && state.clubs.isEmpty) {
               return LoadErrorView(
                 onRetry: () => ref.read(clubsProvider.notifier).loadClubs(),
               );
             }
-            if (state.clubs.isEmpty) {
-              return Center(
-                child: Text(
-                  isAr ? 'لا توجد نوادي بعد' : 'Aucun club pour le moment',
-                  textAlign: TextAlign.center,
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              children: [
+                // Onglets Clubs | Actualités (preview design)
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: cardColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      _tabButton(0, isAr ? 'النوادي' : 'Clubs', isDark),
+                      _tabButton(1, isAr ? 'الأخبار' : 'Actualités', isDark),
+                    ],
+                  ),
                 ),
-              );
-            }
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: state.clubs.length,
-              itemBuilder: (context, index) {
-                final club = state.clubs[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                isAr ? club.nameAr : club.nameFr,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.group_outlined, size: 16),
-                                const SizedBox(width: 4),
-                                Text('${club.memberCount}'),
-                              ],
-                            ),
-                          ],
+                const SizedBox(height: 16),
+                if (_tab == 1) ...[
+                  if (profile?.role == 'club_admin' &&
+                      profile?.clubId != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () =>
+                            context.push('/clubs/${profile!.clubId}/publish'),
+                        icon: const Icon(Icons.send_outlined),
+                        label: Text(isAr ? 'انشر' : 'Publier'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.lime,
+                          foregroundColor: AppColors.ink,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          textStyle: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15),
                         ),
-                        if (club.category.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.indigo.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              club.category,
-                              style: const TextStyle(fontSize: 11, color: Colors.indigo, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                        if ((isAr ? club.descriptionAr : club.descriptionFr).isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(isAr ? club.descriptionAr : club.descriptionFr),
-                        ],
-                        if (role == 'student') ...[
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: club.isMember
-                                ? OutlinedButton.icon(
-                                    onPressed: () async {
-                                      final err = await ref.read(clubsProvider.notifier).leaveClub(club.id);
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(err ??
-                                              (isAr ? 'غادرت النادي' : 'Vous avez quitté le club')),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(Icons.logout),
-                                    label: Text(isAr ? 'مغادرة' : 'Quitter'),
-                                  )
-                                : FilledButton.icon(
-                                    onPressed: () async {
-                                      final err = await ref.read(clubsProvider.notifier).joinClub(club.id);
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(err ??
-                                              (isAr ? 'انضممت إلى النادي' : 'Vous avez rejoint le club')),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(Icons.group_add_outlined),
-                                    label: Text(isAr ? 'انضمام' : 'Rejoindre'),
-                                  ),
-                          ),
-                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (publicationsState.loading &&
+                      publicationsState.publications.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (publicationsState.error != null &&
+                      publicationsState.publications.isEmpty)
+                    LoadErrorView(
+                      onRetry: () => ref
+                          .read(publicationsProvider.notifier)
+                          .loadPublications(),
+                    )
+                  else if (publicationsState.publications.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Center(
+                        child: Text(
+                          isAr
+                              ? 'ما فماش أخبار بعد من النوادي'
+                              : 'Aucune actualité des clubs pour le moment',
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                    )
+                  else
+                    for (final pub in publicationsState.publications)
+                      ClubPublicationCard(
+                        publication: pub,
+                        isAr: isAr,
+                        onTap: () =>
+                            context.push('/clubs/publications/${pub.id}'),
+                        onViewClub: () => context.push('/clubs/${pub.clubId}'),
+                        onEdit: (profile?.role == 'admin' ||
+                                (profile?.role == 'club_admin' &&
+                                    profile?.clubId == pub.clubId))
+                            ? () => context
+                                .push('/clubs/${pub.clubId}/publish/${pub.id}')
+                            : null,
+                        onDelete: (profile?.role == 'admin' ||
+                                (profile?.role == 'club_admin' &&
+                                    profile?.clubId == pub.clubId))
+                            ? () => _confirmDeletePublication(pub, isAr)
+                            : null,
+                      ),
+                ] else ...[
+                  TextField(
+                    onChanged: (v) => setState(() => _query = v.trim()),
+                    decoration: InputDecoration(
+                      hintText:
+                          isAr ? 'لوّج على نادي...' : 'Chercher un club...',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: cardColor,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _chip('', isAr ? 'الكل' : 'Tous', isDark, textColor,
+                            borderColor),
+                        for (final cat in clubCategories)
+                          _chip(cat, clubCategoryLabel(cat, isAr), isDark,
+                              textColor, borderColor),
                       ],
                     ),
                   ),
-                );
-              },
+                  const SizedBox(height: 18),
+                  if (clubs.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Center(
+                        child: Text(
+                          isAr ? 'ما فماش نوادي' : 'Aucun club pour le moment',
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                    )
+                  else
+                    for (final club in clubs)
+                      _clubCard(club, isAr, isDark, cardColor, borderColor,
+                          textColor, profile),
+                ],
+              ],
             );
           },
         ),
       ),
     );
   }
+
+  Widget _tabButton(int index, String label, bool isDark) {
+    final selected = _tab == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _tab = index),
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.teal : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected
+                  ? Colors.white
+                  : (isDark ? AppColors.cream : AppColors.ink),
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(String value, String label, bool isDark, Color textColor,
+      Color borderColor) {
+    final selected = _category == value;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(() => _category = value),
+        selectedColor: AppColors.teal,
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : textColor,
+          fontWeight: FontWeight.bold,
+        ),
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+        side: BorderSide(color: selected ? AppColors.teal : borderColor),
+        showCheckmark: false,
+      ),
+    );
+  }
+
+  Widget _clubCard(Club club, bool isAr, bool isDark, Color cardColor,
+      Color borderColor, Color textColor, StudentProfile? profile) {
+    final isOwn = profile?.clubId == club.id;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor),
+      ),
+      child: InkWell(
+        onTap: () => context.push('/clubs/${club.id}'),
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  clubAvatar(club),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          club.name(isAr),
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            _badge(
+                                clubCategoryLabel(club.category, isAr),
+                                isDark
+                                    ? const Color(0xFF17394A)
+                                    : const Color(0xFFD9EAF5),
+                                isDark ? AppColors.tealLight : AppColors.teal),
+                            if (club.isMember)
+                              _badge(
+                                  isAr ? 'عضو ✓' : 'Membre ✓',
+                                  isDark
+                                      ? const Color(0xFF2A3A12)
+                                      : const Color(0xFFE7F6C9),
+                                  isDark
+                                      ? AppColors.lime
+                                      : const Color(0xFF4D7C0F)),
+                            if (!club.isActive)
+                              _badge(
+                                  isAr ? 'غير نشط' : 'Inactif',
+                                  isDark
+                                      ? const Color(0xFF4A2438)
+                                      : const Color(0xFFF9DCEB),
+                                  AppColors.pink),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (club.displayShort.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  club.displayShort,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 14),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.people_outline,
+                      size: 18, color: AppColors.muted),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? '${club.memberCount} عضو في Mon Campus'
+                          : '${club.memberCount} membres sur Mon Campus',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(color: AppColors.muted, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (isOwn)
+                    FilledButton.icon(
+                      onPressed: () => context.push('/clubs/${club.id}/edit'),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: Text(isAr ? 'عدّل ناديّ' : 'Modifier mon club',
+                          maxLines: 1),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.teal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                    )
+                  else
+                    FilledButton.icon(
+                      onPressed: () => _onJoinPressed(club, isAr),
+                      icon: Icon(
+                        club.joinUrl.isNotEmpty
+                            ? Icons.open_in_new
+                            : Icons.person_add_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                          club.isMember && club.joinUrl.isNotEmpty
+                              ? (isAr ? 'شوف الموقع' : 'Voir le site')
+                              : (isAr ? 'انضم' : 'Rejoindre'),
+                          maxLines: 1),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.teal,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(label,
+          style:
+              TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.bold)),
+    );
+  }
 }
+
+int _b2i(bool b) => b ? 1 : 0;

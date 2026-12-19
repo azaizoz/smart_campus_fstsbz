@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 import 'attendance_service.dart';
@@ -57,7 +58,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(() => _error = friendlyErrorMessage(err, isAr: _isAr));
     }
   }
 
@@ -77,7 +78,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
       });
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(() => _error = friendlyErrorMessage(err, isAr: _isAr));
     }
   }
 
@@ -242,8 +243,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                              color: const Color(0xFFE8DFC8)),
+                          border: Border.all(color: const Color(0xFFE8DFC8)),
                         ),
                         child: Stack(
                           alignment: Alignment.center,
@@ -312,8 +312,8 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                         backgroundColor: isDark
                             ? const Color(0xFF3A3542)
                             : const Color(0xFFDCE9F2),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.lime),
+                        valueColor:
+                            const AlwaysStoppedAnimation<Color>(AppColors.lime),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -327,8 +327,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 10),
-                      Text(_error!,
-                          style: const TextStyle(color: Colors.red)),
+                      Text(_error!, style: const TextStyle(color: Colors.red)),
                     ],
                   ],
                 ),

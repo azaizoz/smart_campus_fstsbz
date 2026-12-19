@@ -1,17 +1,168 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
+import '../core/services/outbox.dart';
+import '../features/announcements/announcements_provider.dart';
+import '../features/chatbot/chatbot_provider.dart';
+import '../features/clubs/clubs_provider.dart';
+import '../features/cours/cours_provider.dart';
+import '../features/ftouri/ftouri_provider.dart';
+import '../features/grades/grades_provider.dart';
+import '../features/notifications/notifications_provider.dart';
+import '../features/professor/prof_data.dart';
+import '../features/reminders/reminders_provider.dart';
+import '../features/rooms/rooms_provider.dart';
+import '../features/support/support_provider.dart';
+import '../features/attendance/presence_provider.dart';
 import '../features/auth/auth_provider.dart';
+import '../features/exams/exams_provider.dart';
+import '../features/pomodoro/pomodoro_provider.dart';
+import '../features/timetable/timetable_provider.dart';
+import '../features/widgets/home_widgets.dart';
 import '../l10n/app_localizations.dart';
 import 'router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
 
-class MonCampusApp extends ConsumerWidget {
+class MonCampusApp extends ConsumerStatefulWidget {
   const MonCampusApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MonCampusApp> createState() => _MonCampusAppState();
+}
+
+class _MonCampusAppState extends ConsumerState<MonCampusApp>
+    with WidgetsBindingObserver {
+  StreamSubscription<Uri?>? _widgetClicks;
+  Timer? _syncDebounce;
+  String? _pendingWidgetRoute;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Focus widget button (background isolate) + widget taps.
+    HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
+    _widgetClicks = HomeWidget.widgetClicked.listen(_openWidgetRoute);
+    HomeWidget.initiallyLaunchedFromHomeWidget().then(_openWidgetRoute);
+    // Keep the home-screen snapshot in step with the data. Debounced
+    // so a burst of provider updates writes once.
+    String? lastUid;
+    ref.listenManual(authProvider, (_, next) {
+      // Account switch (or logout): every personal provider is
+      // recreated so the previous account's data can never render
+      // for the new one, even briefly.
+      final uid = next.profile?.uid;
+      if (uid != lastUid) {
+        final first = lastUid == null && uid != null;
+        lastUid = uid;
+        if (!first) {
+          for (final provider in [
+            timetableProvider,
+            presenceProvider,
+            examsProvider,
+            announcementsProvider,
+            clubsProvider,
+            publicationsProvider,
+            ftouriProvider,
+            gradesProvider,
+            notificationsProvider,
+            remindersProvider,
+            freeRoomsProvider,
+            supportProvider,
+            chatbotProvider,
+            profDataProvider,
+            pomodoroProvider,
+            outboxProvider,
+          ]) {
+            ref.invalidate(provider);
+          }
+          ref.invalidate(coursProvider);
+        }
+      }
+      _scheduleSync();
+      if (next.profile != null && _pendingWidgetRoute != null) {
+        final route = _pendingWidgetRoute!;
+        _pendingWidgetRoute = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(routerProvider).push(route);
+        });
+      }
+    });
+    ref.listenManual(timetableProvider, (_, __) => _scheduleSync());
+    ref.listenManual(presenceProvider, (_, __) => _scheduleSync());
+    ref.listenManual(examsProvider, (_, __) => _scheduleSync());
+    ref.listenManual(localeProvider, (_, __) => _scheduleSync());
+  }
+
+  void _openWidgetRoute(Uri? uri) {
+    if (uri == null) return;
+    final route = widgetRoute(uri);
+    if (ref.read(authProvider).profile == null) {
+      // Cold start: auth is still restoring, wait for the profile.
+      _pendingWidgetRoute = route;
+      return;
+    }
+    ref.read(routerProvider).push(route);
+  }
+
+  void _scheduleSync() {
+    _syncDebounce?.cancel();
+    _syncDebounce = Timer(const Duration(milliseconds: 400), _syncWidgets);
+  }
+
+  void _syncWidgets() {
+    final profile = ref.read(authProvider).profile;
+    // A null profile here is usually auth still restoring on cold
+    // start; wiping then would blank the widgets. Explicit logout
+    // clears the snapshot in AuthNotifier.signOut.
+    if (profile == null) return;
+    if (profile.role == 'club_admin') return;
+    if (profile.role == 'professor') {
+      // Student home-screen widgets must not show under a professor
+      // login: clear any previous student snapshot once.
+      HomeWidgets.clear();
+      return;
+    }
+    final isAr = ref.read(localeProvider).languageCode == 'ar';
+    final timetable = ref.read(timetableProvider);
+    if (!timetable.loading) {
+      HomeWidgets.syncTimetable(
+        entries: timetable.entries,
+        cancellations: timetable.cancellations,
+        presenceByOccurrence:
+            ref.read(presenceProvider).presence.byOccurrence,
+        isAr: isAr,
+      );
+    }
+    final exams = ref.read(examsProvider);
+    if (!exams.loading) {
+      HomeWidgets.syncExams(exams: exams.exams, isAr: isAr);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // The Focus widget may have toggled the timer while we were away.
+      ref.read(pomodoroProvider.notifier).reloadEngineFromPrefs();
+      _scheduleSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _widgetClicks?.cancel();
+    _syncDebounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final locale = ref.watch(localeProvider);
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);

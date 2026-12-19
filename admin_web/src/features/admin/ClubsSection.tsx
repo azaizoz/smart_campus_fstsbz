@@ -28,7 +28,7 @@ interface ClubMember {
   joinedAt: string | null;
 }
 
-const CATEGORIES = ['', 'Technologie', 'Culture', 'Sport', 'Science', 'Art', 'Autre'];
+const CATEGORIES = ['', 'tech', 'culture', 'sport', 'social', 'art', 'autre'];
 
 export function ClubsSection({ locale }: { locale: Locale }) {
   const [items, setItems] = useState<Club[]>([]);

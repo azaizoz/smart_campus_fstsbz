@@ -4,17 +4,22 @@
   <img src="mobile_app/assets/logo-mark.png" alt="Mon Campus logo" width="180">
 </p>
 
-Mon Campus is the digital campus platform for students, professors and the administration of the **Faculty of Sciences and Technologies of Sidi Bouzid (FST Sidi Bouzid), Tunisia**.
+Mon Campus is the digital campus platform for students, professors, club
+admins and the administration of the **Faculty of Sciences and Technologies
+of Sidi Bouzid (FST Sidi Bouzid), Tunisia**.
 
-Built for the **IZ Academy hackathon (5–6 December 2026)**.
+Built for the **IZ Academy hackathon (5–6 December 2026)**, then extended
+with a full V2: course PDFs with an AI companion, real clubs, Pomodoro with
+music, Android home-screen widgets and a dedicated professor interface.
 
-- 📱 **Mobile app (Android)** — students (and professors, for QR attendance)
-- 🖥️ **Admin / Professor dashboard (web)** — administration and professors
-- ⚙️ **Backend (API)** — Express + Firebase Admin SDK; it checks every sensitive action
+- 📱 **Mobile app (Android, Flutter)** — separate interfaces per role:
+  student, professor, club admin
+- 🖥️ **Admin / Professor dashboard (web, React)** — administration and professors
+- ⚙️ **Backend (Node/Express + Firebase Admin SDK)** — every sensitive
+  action is checked server-side
+- 🗄️ **Firebase** (Auth, Firestore, FCM) + **Supabase Storage** for course PDFs
 
 ## Try it now
-
-### Live demo
 
 | Service | URL |
 |---|---|
@@ -22,215 +27,171 @@ Built for the **IZ Academy hackathon (5–6 December 2026)**.
 | Backend health check | https://mon-campus-backend.onrender.com/health |
 | Admin dashboard | https://mon-campus-admin.onrender.com |
 
-> Render's free tier puts the backend to sleep after ~15 minutes without traffic. The first request can take 30–60 seconds to wake it up — wait and retry once. The mobile app retries automatically once the backend is warm.
+> Render's free tier puts the backend to sleep after ~15 minutes without
+> traffic. The first request can take 30–60 seconds to wake it up.
 
 ### Android app (APK)
 
-1. **Get the APK** — download `mon-campus-v1.1.1.apk` from the [latest release](https://github.com/azaizoz/smart_campus_fstsbz/releases/latest), or [build it yourself](#build-the-apk).
-2. **Uninstall any older Mon Campus build first.** Android refuses to install the APK over an older build signed with a different key ("the package is in conflict with a package already present").
-3. Install the APK (allow "Install unknown apps" for your browser or file manager when asked).
-4. Log in with a demo account below.
+Download the APK from the
+[latest release](https://github.com/azaizoz/smart_campus_fstsbz/releases/latest)
+or [build it yourself](#build-the-apk). Uninstall any older Mon Campus build
+first if Android reports a signing conflict, then log in with a demo account.
 
 ### Demo accounts
 
-Password for every demo account: `DemoPassword2026!`
+Password for every demo account: `DemoPassword2026!` (fictional demo data,
+`@moncampus.local` addresses have no real mailbox).
 
 | Role | Email |
 |---|---|
 | Admin | `admin@moncampus.local` |
-| Professor (demo) | `prof.one@moncampus.local`, `prof.two@moncampus.local` |
-| Professor (real) | `<slug>@moncampus.local` for each of the 45 real FSTSBZ professors (see `backend/src/scripts/seedTimetables.ts`) |
-| Student — SI1 | `student.si1g1@moncampus.local` … `student.si1g5@moncampus.local` (SI1-Gr1 to SI1-Gr5) |
-| Student — TIC1 | `student.tic1g1@moncampus.local` … `student.tic1g3@moncampus.local` (TIC1-Gr1 to TIC1-Grp3) |
-| Student — TIC2 | `student.tic2g1@moncampus.local` (TIC2-Gr1) |
-| Student (demo) | `student.one@moncampus.local`, `student.two@moncampus.local`, `student.three@moncampus.local` |
-
-> Demo accounts use `@moncampus.local` addresses. They have no real mailbox, so password-reset emails cannot reach them. All demo data is fictional.
-
-**First things to try** (as `student.si1g1@moncampus.local`): the SI1-Gr1 timetable, **Salle libre** (free rooms), **Rappel examen** (exams + countdown), **Mes matières**, **Clubs**, and the **Assistant IA**.
+| Professor | `prof.one@moncampus.local`, `prof.two@moncampus.local`, plus `<slug>@moncampus.local` for the 45 real FSTSBZ professors |
+| Student | `student.si1g1@moncampus.local` … `student.si1g5`, `student.tic1g1` … `student.tic1g3`, `student.tic2g1`, `student.one/two/three` |
+| Club admin | `club.air@moncampus.local`, `club.acm@moncampus.local`, `club.evox@moncampus.local` |
 
 ## Features
 
 ### Students — mobile app
 
-- **Registration** — students create their own account from the login screen (name, email, password, group).
-- **Timetable** — the real FSTSBZ S1 2026/2027 timetables: 9 groups, 27 courses, 246 sessions.
-- **QR attendance** — scan the professor's QR code (signed token, rotates every 60 s) or type the 6-digit code.
-- **Grades** — TP 20% + DS 30% + Examen 50%, visible once the professor publishes them.
-- **Ftouri** — canteen tickets: 5 tickets = 1 DT (student) / 2 DT (personnel).
-- **Salle libre** — free rooms for a chosen day and time slot.
-- **Rappel examen** — upcoming exams with countdown; one tap adds a reminder.
-- **Notifications** — push notifications + in-app inbox (cancellations, new sessions, grades, exams).
-- **Clubs** — browse faculty clubs and join / leave.
-- **Announcements, reminders, support** — targeted announcements, personal reminders, help tickets answered by the admin.
-- **Mes matières** — every subject with its TP/DS/Examen average and the formula breakdown.
-- **Offline mode** — timetable, grades, announcements and exams stay readable without a connection; actions made offline are queued and synced when the connection returns.
-- **Plus & settings** — profile, notifications, exams, Ftouri, clubs, support, language (FR/AR) and light/dark/system theme.
-- **Assistant IA** — answers timetable, grades and Ftouri questions (local intents + Gemini fallback).
-- **Forgot password** — reset link sent by email.
+- **Accueil** — next course, announcements, DS countdown, morning briefing
+  with mood check-in, quick tiles (Emploi, Salles libres, Clubs, Assistant IA).
+- **Emploi du temps** — real FSTSBZ S1 2026/2027 timetables (9 groups,
+  27 courses, 246 sessions), professor name per session, cancellations,
+  and a **presence dot** (green present / pink absent) on each session.
+- **Ma présence** — overall and per-subject attendance rate, recent
+  sessions, warning under 70%.
+- **QR attendance** — scan the professor's rotating signed QR (60 s) or
+  type the 6-digit code.
+- **Mes notes / matières** — TP 20% + DS 30% + Examen 50% with the formula
+  breakdown, general average and mention.
+- **Cours PDF** — open or download the professor's course PDFs per subject,
+  cached for offline reading.
+- **Assistant IA (compagnon)** — speaks Tunisian Darija (Arabic script),
+  Arabic or French. Course questions are answered **only from the
+  professor's PDFs with page citations**; other topics get a labelled
+  general explanation; timetable/grades/DS/Ftouri/presence questions are
+  answered locally from your data. Voice reader, voice commands, quiz
+  generated from the course, DS revision plan, grade calculator, smart
+  reminders, free-room finder.
+- **Clubs** — real faculty clubs (AIR FST, ACM FSTSBZ, Club Evox) with
+  activities, member roles, publications feed and join links.
+- **Focus (Pomodoro + music)** — subject-linked timer (25/5, 50/10,
+  custom, 4 cycles + long break), full local music player (all phone
+  songs, sort newest/A-Z/manual drag order, shuffle/repeat), **YouTube
+  audio in the background** with notification/lock-screen controls and a
+  personal list saved to your account, ambient sounds (rain/library/sea),
+  local stats and streak. Music follows the timer: plays in focus,
+  pauses in breaks.
+- **Android home-screen widgets** — Prochain cours, Emploi du jour,
+  Prochain DS, Focus + Musique (start/stop and music controls without
+  opening the app). Grades never appear in widgets.
+- **Ftouri** canteen tickets, **Salle libre**, exam reminders,
+  announcements, support tickets, notifications inbox where **every
+  notification opens the place it is about**.
+- **Offline mode** — cached data carries the app without alarming banners;
+  offline actions queue and sync on reconnect.
+- **Account isolation** — switching accounts on the same phone never leaks
+  the previous account's data, stats, lists or notifications.
+- FR/AR, light/dark/system theme, friendly error messages (never raw
+  technical text).
 
 ### Professors — mobile app + dashboard
 
-- Dashboard organised in tabs — **Emploi / Devoirs (DS & exams) / Notes / Classes**.
-- Timetable of their own courses, with a QR code generator per session.
-- **Classes & presence** — per class (group × subject) and per session, a presence sheet auto-filled from QR scans, with manual present/absent correction, mark-all-present, validation, and per-student absence counters; presences and absences are recorded in the database when the session happens.
-- Cancel / restore a session (students are notified automatically).
-- Enter and publish grades; see the list of upcoming DS exams above the grades.
-- Browse clubs, read announcements, receive notifications.
+A dedicated, more professional interface (pétrole/brass identity), fully
+separate from the student one:
+
+- Bottom navigation **Accueil · Emploi · Mes cours · Classes · Plus**
+  (no student Notes tab).
+- **Mes cours** — upload course PDFs, choose destination classes, publish
+  or keep as draft (drafts are invisible to students and to the AI),
+  view/download counters, notify students on publish.
+- **Classes** — presence sheets per session, QR generation, manual
+  present/absent correction with audit, absence alerts (≥3).
+- **Emploi** with Séances / Devoirs (DS & exams), cancel/restore sessions.
+- Grade entry and publishing, announcements to own classes only.
+- **Focus + music** kept, with professor activities (préparation de cours,
+  correction, recherche, lecture).
+- Dashboard tabs Emploi / Devoirs / Notes / Classes for the same work on web.
+
+### Club admins — mobile app
+
+A completely separate space: own club page customisation (cover/profile
+uploads, descriptions, links), member list with role assignment
+(Président, Vice-président, Secrétaire, Trésorier, Membre), and
+**publications** (événement/recrutement/annonce) that notify all students
+and professors and appear in the Clubs → Actualités feed.
 
 ### Administration — dashboard
 
-- Manage users (role filters — students / professors / admins — plus search by name, matricule, email or group), departments, groups, courses and timetable slots (with a free-room picker).
-- Create exams, clubs and announcements; validate Ftouri tickets; answer support tickets.
-- See all grades, attendance sessions and club members.
-
-## Key rules
-
-- Students register themselves from the mobile app (name, email, password, group) — `POST /api/auth/register`. Admin validation of new signups is on the roadmap.
-- A student sees only their own data and the timetable of their group.
-- A professor sees only their own courses and sessions.
-- The administration has wider permissions.
-- The **backend checks every sensitive action**. Hiding a button in the UI is not enough.
-- Security is **default deny** with least privilege.
-- Campus timezone: `Africa/Tunis`.
-
-## Architecture
-
-```text
- Flutter app (Android)  --->\
-                             >---> Backend (Express, Render) ---> Firebase Auth + Firestore
- React dashboard (web)  --->/        (project: mon-compus)
-```
-
-- The apps log in with Firebase Auth and send the ID token to the backend (`Authorization: Bearer <token>`).
-- The backend uses the Firebase Admin SDK. The Admin SDK bypasses Firestore Security Rules, so the backend checks roles and ownership itself.
-- Firestore Security Rules are an extra layer. Clients cannot write sensitive data directly.
-- Local development uses the Firebase Emulator Suite (see below); production uses the real `mon-compus` Firebase project.
+User management with role filters and search, timetable/groups/rooms,
+exams, announcements, clubs, support replies, audit log.
 
 ## Tech stack
 
-| Part | Technologies |
+| Layer | Tech |
 |---|---|
-| Mobile app | Flutter, Dart, Riverpod, GoRouter, Firebase Messaging, Arabic + French (RTL), package `tn.fstsbz.moncampus` |
-| Dashboard | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Node.js 22, TypeScript, Express, Firebase Admin SDK, Zod, Gemini API (chatbot) |
-| Firebase | Authentication, Cloud Firestore, Cloud Messaging (Spark plan) |
-| Hosting | Render (backend web service + admin static site, Blueprint in `render.yaml`) |
+| Mobile | Flutter (Dart), Riverpod, go_router, just_audio + audio_service, home_widget (Kotlin RemoteViews) |
+| Dashboard | React + Vite + Tailwind |
+| Backend | Node.js, Express, TypeScript, Firebase Admin SDK, unpdf (PDF text extraction) |
+| Data | Firestore, Firebase Auth, FCM push, Supabase Storage (course PDFs) |
+| AI | Gemini Flash-Lite (server-side key, per-student daily cap, answer cache) + local intents |
+| Hosting | Render (backend + dashboard), GitHub releases (APK) |
 
-## Project structure
+## Run locally
 
-```text
-smart-campus/
-├── render.yaml     Render Blueprint (backend + admin site)
-├── run_demo.sh     One command to start emulators + backend + dashboard (+ app)
-├── firebase/       Emulator config, Firestore rules + indexes, rules tests
-├── backend/        Express API, seed scripts, tests
-├── admin_web/      React dashboard for admin and professors
-├── mobile_app/     Flutter Android app for students
-└── docs/           API contracts and Firestore schema contract
-```
-
-Useful documents:
-
-- `docs/api_contracts.md` — the API endpoints.
-- `docs/firestore_schema_contract.md` — Firestore collections.
-
-## Run it locally
-
-Prerequisites: Node.js 22 + npm, Java 21 (for the Firebase Emulator), Flutter (stable), Android Studio + Android SDK + one AVD.
-
-Install dependencies once (from the project root):
+Prerequisites: Node.js, Flutter, Firebase CLI, Java (for the emulators).
 
 ```bash
-npm --prefix firebase install
-npm --prefix backend install
-npm --prefix admin_web install
-cd mobile_app && flutter pub get && cd ..
+./run_demo.sh            # emulators + backend (4001) + dashboard (5173) + app
+./run_demo.sh --no-app   # same without launching the mobile app
 ```
 
-Start everything with one command:
+Local demo data (accounts above) is seeded into the Firebase emulators and
+persisted across restarts in `firebase/emulator-data/` (gitignored).
+The emulator hosts bind `0.0.0.0` so a physical phone on the same network /
+Tailscale can reach the local stack during development.
 
-```bash
-./run_demo.sh
-```
+### Build the APK
 
-This starts the Firebase emulators (Auth `127.0.0.1:9099`, Firestore `127.0.0.1:8080`, Emulator UI http://127.0.0.1:4000), seeds the demo data, starts the backend (http://localhost:4001) and the dashboard (http://localhost:5173), and optionally launches the Android app. Use `./run_demo.sh --no-app` to skip the app.
-
-> Emulator data is persisted across restarts (import/export on exit, `firebase/emulator-data/`, gitignored) when the stack is stopped cleanly with Ctrl+C.
-
-To run the app on a physical phone over USB, use `adb reverse` (ports 9099, 8080, 4001) with `EMULATOR_HOST=127.0.0.1` — see `mobile_app/lib/core/config/app_config.dart`.
-
-Check the backend:
-
-```bash
-curl -i http://127.0.0.1:4001/health
-```
-
-You should see `HTTP 200` and `{"status":"ok","project":"mon-compus","timezone":"Africa/Tunis"}`.
-
-## Build the APK
-
-From the project root:
+Production build (points at the Render backend):
 
 ```bash
 cd mobile_app
-API_KEY=$(python3 -c "import json;d=json.load(open('android/app/google-services.json'));print([c['api_key'][0]['current_key'] for c in d['client'] if c['client_info']['android_client_info']['package_name']=='tn.fstsbz.moncampus'][0])")
-flutter build apk --release \
+flutter build apk --release --split-per-abi --target-platform android-arm64 \
+  --obfuscate --split-debug-info=build/debug-info \
   --dart-define=USE_EMULATOR=false \
   --dart-define=API_BASE_URL=https://mon-campus-backend.onrender.com/api \
-  --dart-define=FIREBASE_API_KEY=$API_KEY \
+  --dart-define=FIREBASE_API_KEY=<from android/app/google-services.json> \
   --dart-define=FIREBASE_APP_ID=1:143692948289:android:26b7b1355cebb000f537c0 \
   --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
 ```
 
-The APK is built at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`.
+The light arm64 release APK is ~34 MB. It is signed with the debug key for
+the demo; a shared release keystore is planned after the demo.
 
-> The release APK is currently signed with the debug key (see `mobile_app/android/app/build.gradle.kts`). That is fine for demo distribution, but a real release keystore is required before publishing to the Play Store — and all testers must uninstall older builds signed with a different key first.
-
-## Deployment (Render)
-
-The project deploys from the `main` branch of https://github.com/azaizoz/smart_campus_fstsbz via the Blueprint in `render.yaml`:
-
-- **mon-campus-backend** — Node web service (`backend/`), health path `/health`.
-- **mon-campus-admin** — static site (`admin_web/`).
-
-Secrets are set in the Render dashboard, never in Git: `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, `QR_MASTER_SECRET_V1`, `VITE_FIREBASE_API_KEY`.
-
-Seed the production database after deploying (from `backend/`):
+### Tests
 
 ```bash
-FIREBASE_SERVICE_ACCOUNT_JSON="$(cat ~/.config/mon-campus/service-account.json)" USE_EMULATOR=false npx tsx src/scripts/seedProduction.ts
+cd mobile_app && flutter analyze && flutter test   # 72 tests
+cd backend && npx tsc --noEmit && npm test         # 10 tests (emulators up)
+cd admin_web && npm run build
 ```
 
-## Troubleshooting
+## Production notes
 
-- **"There is no user record" on login.** Typo in the email (`moncampus`, not `moncompus`), or the emulator was restarted and the seed data is gone — run the seed again.
-- **A port is already used.** Check `ss -ltn | grep -E ':(9099|8080|4000|4001|5173)\b'` — 9099/8080/4000 are the emulators, 4001 the backend, 5173 the dashboard. Kill a stale backend with `fuser -k 4001/tcp` before re-running `run_demo.sh`.
-- **The Android emulator is not detected.** Run `flutter devices`. `flutter doctor` may warn about several `adb` binaries.
-- **APK install fails ("package is in conflict with a package already present").** Uninstall the older Mon Campus build first, then install the APK.
-- **First login after idle fails.** The Render free tier sleeps; warm it with `curl https://mon-campus-backend.onrender.com/health` and retry.
-- **No notification in the emulator.** Real push needs a production APK + real Firebase. In the emulator, notifications land in the in-app inbox (`notification_outbox` in Firestore).
-- **Gradle / Android build errors.** The project uses the new Android Gradle Plugin style (see `mobile_app/android/app/build.gradle.kts`). Do not copy old tutorials that use `kotlinOptions`.
+- Backend env on Render: Firebase service account JSON, `GEMINI_API_KEY`,
+  and for course PDFs `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
+  `SUPABASE_BUCKET=cours`.
+- A keep-alive ping hits `/health` every 10 minutes (Render free tier).
+- YouTube background audio uses direct stream extraction: unofficial,
+  may break when YouTube changes its player; the app falls back with a
+  friendly message. Fine for demo/internal use, review before any
+  Play Store publication.
 
-## Security notes
+## Repository
 
-- No secrets in Git or in client code. Keep `.env` files and the service-account key local (the key lives at `~/.config/mon-campus/service-account.json`, never in the repo).
-- The backend verifies roles, account status and ownership for sensitive actions.
-- The Admin SDK bypasses Firestore Rules, so backend checks are required.
-- `npm audit` shows vulnerability warnings. **Do not run `npm audit fix --force`.** It can change dependency versions and break the project.
-- The release APK is signed with the debug key — see [Build the APK](#build-the-apk).
-- Demo accounts are fictional and must be deleted/disabled before any real use.
-
-## Roadmap
-
-Next, in order:
-
-- **Academic calendar** — holidays, semester dates, exam and vacation dates.
-- **Admin validation** — new signups wait for admin approval before they can log in.
-- **Rappel du soir** — nightly reminder of tomorrow's exams.
-
-Later: a real release keystore and Play Store publication.
-
-## Team
-
-Built during the IZ Academy hackathon (December 2026) by the Mon Campus team, FST Sidi Bouzid.
+- `mobile_app/` — Flutter app (student / professor / club-admin interfaces)
+- `admin_web/` — React dashboard
+- `backend/` — Express API
+- `firebase/` — emulator config, Firestore rules and indexes
+- `run_demo.sh` — one-command local stack

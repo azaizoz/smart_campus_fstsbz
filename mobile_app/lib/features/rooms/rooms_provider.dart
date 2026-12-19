@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/contracts/models.dart';
+import '../../core/services/api_client.dart';
 import '../auth/auth_provider.dart';
 
 class FreeRoomsState {
@@ -45,12 +46,17 @@ class FreeRoomsNotifier extends StateNotifier<FreeRoomsState> {
     );
     try {
       final api = _ref.read(apiClientProvider);
-      final data = await api.getJson('/rooms/free?date=$date&start=$start&end=$end');
+      final data =
+          await api.getJson('/rooms/free?date=$date&start=$start&end=$end');
       final freeRaw = data['freeRooms'] as List<dynamic>? ?? [];
       final busyRaw = data['busyRooms'] as List<dynamic>? ?? [];
       state = FreeRoomsState(
-        freeRooms: freeRaw.map((e) => RoomInfo.fromJson(e as Map<String, dynamic>)).toList(),
-        busyRooms: busyRaw.map((e) => BusyRoom.fromJson(e as Map<String, dynamic>)).toList(),
+        freeRooms: freeRaw
+            .map((e) => RoomInfo.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        busyRooms: busyRaw
+            .map((e) => BusyRoom.fromJson(e as Map<String, dynamic>))
+            .toList(),
         totalCount: data['totalCount'] as int? ?? 0,
         loading: false,
         date: date,
@@ -63,7 +69,8 @@ class FreeRoomsNotifier extends StateNotifier<FreeRoomsState> {
         busyRooms: state.busyRooms,
         totalCount: state.totalCount,
         loading: false,
-        error: err.toString(),
+        error: friendlyErrorMessage(err,
+            isAr: _ref.read(localeProvider).languageCode == 'ar'),
         date: date,
         start: start,
         end: end,

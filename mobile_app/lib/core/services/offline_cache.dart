@@ -21,7 +21,10 @@ class OfflineCache {
   static String _announcementsKey(String uid) => 'cached_announcements_$uid';
   static String _examsKey(String uid) => 'cached_exams_$uid';
   static String _clubsKey(String uid) => 'cached_clubs_$uid';
-  static String _updatedKey(String box, String uid) => 'cached_${box}_updated_$uid';
+  static String _presenceKey(String uid) => 'cached_presence_$uid';
+  static String _publicationsKey(String uid) => 'cached_publications_$uid';
+  static String _updatedKey(String box, String uid) =>
+      'cached_${box}_updated_$uid';
 
   Future<void> _saveRaw(String key, String value) async {
     final prefs = await SharedPreferences.getInstance();
@@ -54,9 +57,7 @@ class OfflineCache {
   ) {
     if (raw == null || raw.isEmpty) return [];
     final list = jsonDecode(raw) as List<dynamic>;
-    return list
-        .map((item) => fromJson(item as Map<String, dynamic>))
-        .toList();
+    return list.map((item) => fromJson(item as Map<String, dynamic>)).toList();
   }
 
   // -- Timetable -------------------------------------------------------
@@ -127,6 +128,35 @@ class OfflineCache {
     return _decodeList(raw, Club.fromJson);
   }
 
+  // -- Presence (point vert) -------------------------------------------
+  // The raw GET /attendance/mine payload, so Emploi dots and the
+  // Ma présence screen render offline.
+
+  Future<void> savePresence(String uid, Map<String, dynamic> payload) async {
+    await _saveRaw(_presenceKey(uid), jsonEncode(payload));
+    await _touch('presence', uid);
+  }
+
+  Future<Map<String, dynamic>?> loadPresence(String uid) async {
+    final raw = await _loadRaw(_presenceKey(uid));
+    if (raw == null || raw.isEmpty) return null;
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  // -- Club publications (Actualités) ----------------------------------
+
+  Future<void> savePublications(
+      String uid, List<ClubPublication> publications) async {
+    final encoded = jsonEncode(publications.map((e) => e.toJson()).toList());
+    await _saveRaw(_publicationsKey(uid), encoded);
+    await _touch('publications', uid);
+  }
+
+  Future<List<ClubPublication>> loadPublications(String uid) async {
+    final raw = await _loadRaw(_publicationsKey(uid));
+    return _decodeList(raw, ClubPublication.fromJson);
+  }
+
   /// Removes every cached box for [uid] (called on logout).
   Future<void> clearAll(String uid) async {
     final prefs = await SharedPreferences.getInstance();
@@ -136,11 +166,15 @@ class OfflineCache {
       _announcementsKey(uid),
       _examsKey(uid),
       _clubsKey(uid),
+      _presenceKey(uid),
+      _publicationsKey(uid),
       _updatedKey('timetable', uid),
       _updatedKey('grades', uid),
       _updatedKey('announcements', uid),
       _updatedKey('exams', uid),
       _updatedKey('clubs', uid),
+      _updatedKey('presence', uid),
+      _updatedKey('publications', uid),
     ]) {
       await prefs.remove(key);
     }

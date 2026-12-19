@@ -18,7 +18,6 @@ dependencies:
   firebase_auth: ^5.3.4
   firebase_messaging: ^15.2.0
   cloud_firestore: ^5.5.1
-  flutter_secure_storage: ^9.2.2
   shared_preferences: ^2.3.3
   http: ^1.2.2
   connectivity_plus: ^7.0.0
@@ -27,7 +26,20 @@ dependencies:
   # Run `flutter pub get` after pulling: pubspec.lock is regenerated there.
   mobile_scanner: ^7.1.2
   qr_flutter: ^4.1.0
-
+  url_launcher: ^6.3.1
+  image_picker: ^1.1.2
+  image: ^4.2.0
+  pdfx: ^2.11.1
+  file_picker: ^8.3.7
+  flutter_tts: ^4.2.5
+  path_provider: ^2.1.7
+  speech_to_text: ^7.5.0
+  just_audio: ^0.10.6
+  flutter_local_notifications: ^21.0.0
+  timezone: ^0.11.2
+  audio_service: ^0.18.19
+  home_widget: ^0.11.0
+  youtube_explode_dart: ^3.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -39,6 +51,8 @@ flutter:
   generate: true
   assets:
     - assets/logo-mark.png
+    # Pomodoro ambiance loops + chime (generated WAVs).
+    - assets/audio/
 
 flutter_icons:
   android: true

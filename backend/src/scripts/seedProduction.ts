@@ -7,6 +7,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from '../config/firebase.js';
 import { seedTimetables } from './seedTimetables.js';
 import { seedFaculty } from './seedFaculty.js';
+import { seedClubs } from './seedClubs.js';
 
 interface SeedAccount {
   uid: string;
@@ -185,6 +186,7 @@ export async function seedProduction() {
   for (const acc of SEED_ACCOUNTS) {
     await upsertSeedUser(acc);
   }
+  await seedClubs(DEMO_PASSWORD);
 
   await adminDb.collection('courses').doc('crs-algo').set({
     code: 'DEMO-ALGO',

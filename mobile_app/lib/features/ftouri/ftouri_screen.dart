@@ -59,11 +59,14 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
           children: [
             Text(
               code,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 2),
+              style: const TextStyle(
+                  fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 2),
               textDirection: TextDirection.ltr,
             ),
             const SizedBox(height: 12),
-            Text(isAr ? 'وري الكود هذا للمطعم. تذكرة واحدة = وجبة واحدة.' : 'Montrez ce code à la cantine. 1 ticket = 1 repas.'),
+            Text(isAr
+                ? 'وري الكود هذا للمطعم. تذكرة واحدة = وجبة واحدة.'
+                : 'Montrez ce code à la cantine. 1 ticket = 1 repas.'),
           ],
         ),
         actions: [
@@ -83,13 +86,16 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isAr ? 'Ftouri — تذاكر المطعم' : 'Ftouri — Tickets cantine'),
+        title:
+            Text(isAr ? 'Ftouri — تذاكر المطعم' : 'Ftouri — Tickets cantine'),
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.read(ftouriProvider.notifier).loadAll(),
         child: Builder(
           builder: (context) {
-            if (state.loading && state.transactions.isEmpty && state.balance == 0) {
+            if (state.loading &&
+                state.transactions.isEmpty &&
+                state.balance == 0) {
               return const Center(child: CircularProgressIndicator());
             }
             return ListView(
@@ -104,7 +110,19 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                       border: Border.all(color: Colors.red.shade200),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(state.error!, style: const TextStyle(color: Colors.red)),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(state.error!,
+                              style: const TextStyle(color: Colors.red)),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              ref.read(ftouriProvider.notifier).loadAll(),
+                          child: Text(isAr ? 'إعادة المحاولة' : 'Réessayer'),
+                        ),
+                      ],
+                    ),
                   ),
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -122,7 +140,10 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                       ),
                       Text(
                         '${state.balance} 🎟️',
-                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.deepOrange),
+                        style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.deepOrange),
                       ),
                     ],
                   ),
@@ -149,12 +170,18 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                               ? null
                               : () async {
                                   setState(() => _busy = true);
-                                  final err = await ref.read(ftouriProvider.notifier).purchase(pack);
+                                  final err = await ref
+                                      .read(ftouriProvider.notifier)
+                                      .purchase(pack);
                                   if (!mounted) return;
                                   setState(() => _busy = false);
-                                  _snack(err ?? (isAr ? 'تم الشراء — ادفع كاش عند البائع' : 'Acheté — payez en espèces'));
+                                  _snack(err ??
+                                      (isAr
+                                          ? 'تم الشراء — ادفع كاش عند البائع'
+                                          : 'Acheté — payez en espèces'));
                                 },
-                          child: Text('$pack 🎟️\n$price DT', textAlign: TextAlign.center),
+                          child: Text('$pack 🎟️\n$price DT',
+                              textAlign: TextAlign.center),
                         ),
                       ),
                     );
@@ -162,9 +189,13 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: _busy || state.balance < 1 ? null : () => _useTicket(isAr),
+                  onPressed: _busy || state.balance < 1
+                      ? null
+                      : () => _useTicket(isAr),
                   icon: const Icon(Icons.restaurant),
-                  label: Text(isAr ? 'استعمل تذكرة (وجبة)' : 'Utiliser un ticket (repas)'),
+                  label: Text(isAr
+                      ? 'استعمل تذكرة (وجبة)'
+                      : 'Utiliser un ticket (repas)'),
                 ),
                 const SizedBox(height: 24),
                 Text(isAr ? 'إهداء تذاكر لصديق' : 'Offrir des tickets',
@@ -173,7 +204,8 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                 TextField(
                   controller: _toController,
                   decoration: InputDecoration(
-                    labelText: isAr ? 'إيميل أو كود الطالب' : 'Email ou code étudiant',
+                    labelText:
+                        isAr ? 'إيميل أو كود الطالب' : 'Email ou code étudiant',
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -192,13 +224,18 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                       ? null
                       : () async {
                           final to = _toController.text.trim();
-                          final qty = int.tryParse(_qtyController.text.trim()) ?? 0;
+                          final qty =
+                              int.tryParse(_qtyController.text.trim()) ?? 0;
                           if (to.isEmpty || qty <= 0) {
-                            _snack(isAr ? 'اكتب الإيميل والعدد' : 'Écris l’email et la quantité');
+                            _snack(isAr
+                                ? 'اكتب الإيميل والعدد'
+                                : 'Écris l’email et la quantité');
                             return;
                           }
                           setState(() => _busy = true);
-                          final err = await ref.read(ftouriProvider.notifier).gift(to, qty);
+                          final err = await ref
+                              .read(ftouriProvider.notifier)
+                              .gift(to, qty);
                           if (!mounted) return;
                           setState(() => _busy = false);
                           if (err == null) {
@@ -219,7 +256,8 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: Text(isAr ? 'لا توجد عمليات بعد' : 'Aucune transaction'),
+                      child: Text(
+                          isAr ? 'لا توجد عمليات بعد' : 'Aucune transaction'),
                     ),
                   ),
                 ...state.transactions.map((tx) {
@@ -238,10 +276,15 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text('${tx.quantity} 🎟️${tx.amountDt != null ? ' · ${tx.amountDt} DT' : ''}'),
+                          Text(
+                              '${tx.quantity} 🎟️${tx.amountDt != null ? ' · ${tx.amountDt} DT' : ''}'),
                           if (tx.createdAt != null)
                             Text(
-                              tx.createdAt!.length >= 16 ? tx.createdAt!.substring(0, 16).replaceAll('T', ' ') : tx.createdAt!,
+                              tx.createdAt!.length >= 16
+                                  ? tx.createdAt!
+                                      .substring(0, 16)
+                                      .replaceAll('T', ' ')
+                                  : tx.createdAt!,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                         ],
