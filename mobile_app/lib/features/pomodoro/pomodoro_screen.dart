@@ -114,6 +114,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   static const _kYtDirty = 'pomodoro_youtube_videos_dirty_v1';
   Timer? _ytSyncTimer;
   bool _ytSyncing = false;
+  bool _ytLocalFreshSeed = false;
+  String? _ytUid;
 
   @override
   void initState() {
@@ -139,6 +141,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     final saved =
         decodeYtVideos(await UserScope.readMigrating(prefs, _kYtVideos, uid));
     final local = saved ?? defaultYtVideos;
+    _ytUid = uid;
+    _ytLocalFreshSeed = saved == null;
     if (saved == null) {
       await prefs.setString(
           UserScope.key(_kYtVideos, uid), encodeYtVideos(local));
@@ -167,11 +171,27 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         await prefs.setString(
             UserScope.key(_kYtVideos, uid), encodeYtVideos(server!));
         if (mounted) setState(() => _ytVideos = server);
+      } else if (server != null && dirty && !_ytLocalFreshSeed) {
+        // Both sides have additions: union, server order first.
+        final merged = mergeYtVideos(server, local);
+        await api.putJson('/me/youtube-list',
+            {'videos': merged.map((v) => v.toJson()).toList()});
+        await prefs.setString(
+            UserScope.key(_kYtVideos, uid), encodeYtVideos(merged));
+        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
+        if (mounted) setState(() => _ytVideos = merged);
+      } else if (server != null && _ytLocalFreshSeed) {
+        // Fresh install seed must never overwrite the account list.
+        await prefs.setString(
+            UserScope.key(_kYtVideos, uid), encodeYtVideos(server));
+        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
+        if (mounted) setState(() => _ytVideos = server);
       } else {
         await api.putJson('/me/youtube-list',
             {'videos': local.map((v) => v.toJson()).toList()});
         await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
       }
+      _ytLocalFreshSeed = false;
     } catch (_) {
       // Offline or server down: keep local, retry later silently.
     } finally {
@@ -186,15 +206,19 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     await prefs.setString(
         UserScope.key(_kYtVideos, uid), encodeYtVideos(videos));
     await prefs.setBool(UserScope.key(_kYtDirty, uid), true);
+    _ytUid = uid;
+    _ytLocalFreshSeed = false;
+    // Sync immediately: a debounce lost additions when the app was
+    // closed/uninstalled right after adding.
     _ytSyncTimer?.cancel();
-    _ytSyncTimer = Timer(const Duration(milliseconds: 800), () {
-      _syncYtWithAccount(uid: uid, local: videos);
-    });
+    unawaited(_syncYtWithAccount(uid: uid, local: videos));
   }
 
   @override
   void dispose() {
     _ytSyncTimer?.cancel();
+    // Flush any pending list sync before leaving the screen.
+    unawaited(_syncYtWithAccount(uid: _ytUid, local: _ytVideos));
     super.dispose();
   }
 

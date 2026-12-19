@@ -52,7 +52,7 @@ youtubeListRouter.get(
         .doc(req.actor!.uid)
         .get();
       if (!snap.exists) {
-        res.json({ exists: false, videos: [] });
+        res.json({ exists: false, videos: null });
         return;
       }
       res.json({ exists: true, videos: snap.data()!.videos ?? [] });

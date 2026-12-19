@@ -172,8 +172,17 @@ void main() {
           YtSyncAction.uploadLocal);
     });
 
+    test('merge keeps server order then local extras, deduped', () {
+      YtVideo v(String id) =>
+          YtVideo(id: id, titleAr: id, titleFr: id, channel: '', tag: '');
+      expect(mergeYtVideos([v('a'), v('b')], [v('b'), v('c')])
+          .map((e) => e.id), ['a', 'b', 'c']);
+      expect(mergeYtVideos(const [], [v('x')]).map((e) => e.id), ['x']);
+    });
+
     test('server payload parsing: missing list vs empty list', () {
       expect(parseServerYtVideos({'exists': false, 'videos': []}), isNull);
+      expect(parseServerYtVideos({'exists': false, 'videos': null}), isNull);
       expect(parseServerYtVideos({'exists': true, 'videos': []}), isEmpty);
       final parsed = parseServerYtVideos({
         'exists': true,
