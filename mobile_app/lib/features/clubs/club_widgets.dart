@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -83,6 +84,30 @@ Widget clubMemberRoleBadge(String role, bool isAr, bool isDark) {
   );
 }
 
+/// Decoded data-URL bytes, memoized: base64Decode in build re-decoded
+/// covers on every rebuild and defeated the image cache identity.
+final _dataUrlBytesCache = <String, Uint8List>{};
+
+Uint8List? _decodeDataUrl(String url) {
+  final hit = _dataUrlBytesCache.remove(url);
+  if (hit != null) {
+    _dataUrlBytesCache[url] = hit;
+    return hit;
+  }
+  final comma = url.indexOf(',');
+  if (comma <= 0) return null;
+  try {
+    final bytes = base64Decode(url.substring(comma + 1));
+    _dataUrlBytesCache[url] = bytes;
+    if (_dataUrlBytesCache.length > 24) {
+      _dataUrlBytesCache.remove(_dataUrlBytesCache.keys.first);
+    }
+    return bytes;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Club logo/cover image: https URL, uploaded data URL, or initial tile.
 Widget clubImage(String url,
     {required String fallbackLabel, BoxFit fit = BoxFit.cover}) {
@@ -93,14 +118,9 @@ Widget clubImage(String url,
     final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 400.0;
     final cacheWidth = (w * dpr).round().clamp(96, 1080);
     if (url.startsWith('data:')) {
-      final comma = url.indexOf(',');
-      if (comma > 0) {
-        try {
-          return Image.memory(base64Decode(url.substring(comma + 1)),
-              fit: fit, cacheWidth: cacheWidth);
-        } catch (_) {
-          // fall through to placeholder
-        }
+      final bytes = _decodeDataUrl(url);
+      if (bytes != null) {
+        return Image.memory(bytes, fit: fit, cacheWidth: cacheWidth);
       }
     } else if (url.startsWith('https://')) {
       return Image.network(

@@ -86,18 +86,43 @@ class ApiClient {
   final http.Client _httpClient;
   final AuthTokenProvider? _tokenProvider;
 
-  Future<Map<String, dynamic>> getJson(String path) async {
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
-    final res = await _sendAuthenticated(
-      (headers) => _httpClient
-          .get(uri, headers: headers)
-          .timeout(const Duration(seconds: 10)),
-    );
-    return _decode(res);
+  /// In-flight GET dedupe + short cache: screens re-entering or several
+  /// providers asking the same path at once share one request. Any
+  /// write clears the cache so fresh data is never masked.
+  final _getInFlight = <String, Future<Map<String, dynamic>>>{};
+  final _getCache = <String, (DateTime, Map<String, dynamic>)>{};
+  static const _getCacheTtl = Duration(seconds: 10);
+
+  void _invalidateGetCache() => _getCache.clear();
+
+  Future<Map<String, dynamic>> getJson(String path) {
+    final cached = _getCache[path];
+    if (cached != null &&
+        DateTime.now().difference(cached.$1) < _getCacheTtl) {
+      return Future.value(cached.$2);
+    }
+    final inFlight = _getInFlight[path];
+    if (inFlight != null) return inFlight;
+    final future = () async {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+      final res = await _sendAuthenticated(
+        (headers) => _httpClient
+            .get(uri, headers: headers)
+            .timeout(const Duration(seconds: 10)),
+      );
+      final decoded = _decode(res);
+      _getCache[path] = (DateTime.now(), decoded);
+      return decoded;
+    }();
+    _getInFlight[path] = future;
+    future.then((_) { _getInFlight.remove(path); },
+        onError: (_) { _getInFlight.remove(path); });
+    return future;
   }
 
   Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body,
       {Duration timeout = const Duration(seconds: 10)}) async {
+    _invalidateGetCache();
     final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
     final encodedBody = jsonEncode(body);
     final res = await _sendAuthenticated(
@@ -145,6 +170,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> patchJson(String path, Map<String, dynamic> body,
       {Duration timeout = const Duration(seconds: 10)}) async {
+    _invalidateGetCache();
     final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
     final encodedBody = jsonEncode(body);
     final res = await _sendAuthenticated(
@@ -156,6 +182,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> deleteJson(String path) async {
+    _invalidateGetCache();
     final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
     final res = await _sendAuthenticated(
       (headers) => _httpClient

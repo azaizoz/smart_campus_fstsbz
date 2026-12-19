@@ -292,6 +292,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: Image.asset(
                     'assets/logo-mark.png',
                     height: 120,
+                cacheHeight: 360,
                   ),
                 ),
                 const SizedBox(height: 12),
