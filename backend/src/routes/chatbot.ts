@@ -11,9 +11,12 @@ chatbotRouter.use(requireAuth);
 const AskSchema = z.object({
   message: z.string().trim().min(1).max(500),
   locale: z.enum(['ar', 'fr']).optional().default('ar'),
+  // Reply language chosen in the AI chat chips. Wins over app locale.
+  language: z.enum(['tn', 'ar', 'fr']).optional(),
 });
 
-type Locale = 'ar' | 'fr';
+/** tn = Tunisian Darija (Arabic script), ar = Arabic, fr = French. */
+type Lang = 'tn' | 'ar' | 'fr';
 
 function fmtMinutes(m: number): string {
   const h = Math.floor(m / 60);
@@ -34,11 +37,14 @@ const DAY_AR = ['', 'الاثنين', 'الثلاثاء', 'الأربعاء', '�
 const DAY_FR = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
 function detectIntent(msg: string): string {
-  const m = msg.toLowerCase();
+  // Normalise curly apostrophes (aujourd’hui) so intents still match.
+  const m = msg.toLowerCase().replace(/[’‘`´]/g, "'");
   const has = (...words: string[]) => words.some((w) => m.includes(w));
-  if (has('سلام', 'مرحبا', 'عسلامة', 'salut', 'bonjour', 'hello', 'hi', 'ahla', 'salam', 'saha', 'أهلا', 'اهلا')) return 'greeting';
-  if (has('غدوة', 'ghodwa', 'demain', 'tomorrow') && has('3andi', 'عندي', 'cours', 'حصص', 'جدول', 'jadwal', 'na9ra', 'n9ra', 'نقرا', 'emploi')) return 'timetable_tomorrow';
-  if (has('اليوم', "aujourd'hui", 'today', 'lyoum', 'lyom', 'جدول') && has('3andi', 'عندي', 'cours', 'حصص', 'جدول', 'jadwal', 'na9ra', 'n9ra', 'نقرا', 'emploi')) return 'timetable_today';
+  if (has('ajwe', 'ajwa', 'météo', 'meteo', 'طقس', 'الجو', 'weather', 'pluie', 'مطر', 'température', 'temperature', 'il fait beau', 'شنوة الجو', 'chnowa il ajwe')) return 'weather';
+  if (has('سلام', 'مرحبا', 'عسلامة', 'salut', 'bonjour', 'hello', 'ahla', 'salam', 'saha', 'أهلا', 'اهلا', 'slm', 'slem', '3aslema', 'aslema', 't7ki', 'ta7ki', 'tahki', 'تحكي', 'تونسي', 'tunsi', 'darija', 'بالعربية', 'bil 3arbi')) return 'greeting';
+  if (has('غدوة', 'ghodwa', 'demain', 'tomorrow') && has('3andi', 'عندي', 'cours', 'حصص', 'جدول', 'jadwal', 'na9ra', 'n9ra', 'نقرا', 'emploi', 'chnowa', 'شنوة', 'شنو')) return 'timetable_tomorrow';
+  if (has('chnowa na9ra', 'chna9ra', 'شنوة نقرا', 'شنو نقرا', 'na9ra lypm', 'na9ra lyoum')) return 'timetable_today';
+  if (has('اليوم', "aujourd'hui", 'aujourdhui', 'today', 'lyoum', 'lyom', 'lypm', 'جدول', 'emploi', 'quels cours', 'chnowa 3andi', 'شنوة عندي', 'شنو عندي') && has('3andi', 'عندي', 'cours', 'حصص', 'جدول', 'jadwal', 'na9ra', 'n9ra', 'نقرا', 'emploi', 'chnowa', 'شنوة', 'شنو')) return 'timetable_today';
   if (has('نتائج', 'معدل', 'notes', 'moyenne', 'résultat', 'resultat')) return 'grades';
   if (has('ftouri', 'فطوري', 'رصيد', 'solde', 'ticket', 'تيكي')) return 'ftouri';
   if (has('إعلان', 'اعلان', 'annonce', 'أخبار', 'اخبار', 'news')) return 'announcements';
@@ -47,9 +53,9 @@ function detectIntent(msg: string): string {
   return 'unknown';
 }
 
-function classLine(e: FirebaseFirestore.DocumentData, locale: Locale): string {
+function classLine(e: FirebaseFirestore.DocumentData, lang: Lang): string {
   const title =
-    locale === 'fr'
+    lang === 'fr'
       ? (e.courseTitleFr ?? e.courseCode ?? '')
       : (e.courseTitleAr ?? e.courseTitleFr ?? e.courseCode ?? '');
   const type = e.sessionType ? ` (${e.sessionType})` : '';
@@ -135,11 +141,28 @@ async function getAnnouncements(
 async function askGemini(prompt: string): Promise<string | null> {
   const key = env.GEMINI_API_KEY;
   if (!key) return null;
+  // Primary, fallback model, primary again on transient 503/429/
+  // timeout: a single Gemini hiccup must not dead-end the chat.
+  const models = [env.GEMINI_MODEL, env.GEMINI_FALLBACK_MODEL, env.GEMINI_MODEL];
+  for (let attempt = 0; attempt < models.length; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1200));
+    const out = await askGeminiOnce(prompt, key, models[attempt]);
+    if (out.text) return out.text;
+    if (!out.retryable) return null;
+  }
+  return null;
+}
+
+async function askGeminiOnce(
+  prompt: string,
+  key: string,
+  model: string,
+): Promise<{ text: string | null; retryable: boolean }> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
+    const timer = setTimeout(() => controller.abort(), 20000);
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -151,14 +174,17 @@ async function askGemini(prompt: string): Promise<string | null> {
       },
     );
     clearTimeout(timer);
-    if (!res.ok) { console.error('[chatbot] gemini HTTP', res.status); return null; }
+    if (!res.ok) {
+      console.error('[chatbot] gemini HTTP', res.status, model);
+      return { text: null, retryable: res.status === 503 || res.status === 429 };
+    }
     const data = (await res.json()) as any;
     const text: string =
       data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('').trim() ?? '';
-    return text || null;
+    return { text: text || null, retryable: !text };
   } catch (err) {
     console.error('[chatbot] gemini error:', err instanceof Error ? err.message : err);
-    return null;
+    return { text: null, retryable: true };
   }
 }
 
@@ -171,23 +197,38 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
       return;
     }
     const actor = req.actor!;
-    const locale: Locale = parsed.data.locale;
+    // The chat language chip wins; app locale is only a fallback for
+    // old clients. Default: Tunisian Darija.
+    const lang: Lang =
+      parsed.data.language ?? (parsed.data.locale === 'fr' ? 'fr' : 'tn');
     const message = parsed.data.message;
     const intent = detectIntent(message);
-    const t = (ar: string, fr: string) => (locale === 'fr' ? fr : ar);
+    const t = (tn: string, ar: string, fr: string) =>
+      lang === 'fr' ? fr : lang === 'ar' ? ar : tn;
     const suggestions =
-      locale === 'fr'
+      lang === 'fr'
         ? ['Quels cours ai-je aujourd’hui ?', 'Mes notes ?', 'Solde Ftouri ?', 'Dernières annonces ?']
-        : ['شنوة عندي اليوم؟', 'شنوة نتائجي؟', 'قداش رصيد Ftouri؟', 'شنوة آخر الإعلانات؟'];
+        : lang === 'ar'
+          ? ['ما هي حصصي اليوم؟', 'ما هي نتائجي؟', 'كم رصيد Ftouri؟', 'ما هي آخر الإعلانات؟']
+          : ['شنوة عندي اليوم؟', 'شنوة نتائجي؟', 'قداش رصيد Ftouri؟', 'شنوة آخر الإعلانات؟'];
 
     let reply: string | null = null;
     let source: 'local' | 'gemini' | 'fallback' = 'local';
 
     switch (intent) {
+      case 'weather':
+        reply = t(
+          'بصراحة ما نعرفش طقس اليوم — ما عنديش معلومة حية على الجو وما نحبش نخترعلك. أما نجم نعاونك في جدولك، نتائجك، ولا نفسّرلك درس من دروس الأستاذ.',
+          'بصراحة لا أعرف طقس اليوم — ليست لدي معلومة حية عن الجو ولا أريد أن أخترع. لكن يمكنني مساعدتك في جدولك، نتائجك، أو شرح درس من دروس الأستاذ.',
+          "Honnêtement, je ne connais pas la météo d'aujourd'hui — je n'ai pas d'info en direct et je ne veux pas inventer. Par contre, je peux t'aider pour ton emploi du temps, tes notes, ou t'expliquer un cours du professeur.",
+        );
+        break;
+
       case 'greeting':
       case 'help':
         reply = t(
-          `أهلا ${actor.fullNameFr}! أنا مساعد Mon Campus. تنجم تسألني على: جدول اليوم ولا غدوة، النتائج والمعدل، رصيد Ftouri، وآخر الإعلانات.`,
+          `أهلا ${actor.fullNameFr}! إي، نحكي بالتونسي. أنا رفيقك في Mon Campus — اسألني على حصص اليوم ولا غدوة، نتائجك، رصيد Ftouri، ولا آخر الإعلانات.`,
+          `مرحبا ${actor.fullNameFr}! أنا مساعد Mon Campus. يمكنك أن تسألني عن حصص اليوم أو الغد، نتائجك ومعدلك، رصيد Ftouri، وآخر الإعلانات.`,
           `Bonjour ${actor.fullNameFr} ! Je suis l'assistant Mon Campus. Tu peux me demander : tes cours du jour ou de demain, tes notes et ta moyenne, ton solde Ftouri, et les dernières annonces.`,
         );
         break;
@@ -199,17 +240,20 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
         if (classes === null) {
           reply = t(
             'الجدول يتشاف من الـ dashboard متاع الأدمن.',
+            'يُعرض الجدول من لوحة تحكم المشرف.',
             'L’emploi du temps se consulte depuis le dashboard admin.',
           );
         } else if (classes.length === 0) {
           reply = t(
-            `ما عندكش حصص يوم ${DAY_AR[day]}.`,
+            `ما عندك حتى حصة يوم ${DAY_AR[day]}، نهارك فارغ.`,
+            `ليست لديك حصص يوم ${DAY_AR[day]}.`,
             `Tu n’as pas de cours le ${DAY_FR[day]}.`,
           );
         } else {
-          const lines = classes.map((c) => `• ${classLine(c, locale)}`).join('\n');
+          const lines = classes.map((c) => `• ${classLine(c, lang)}`).join('\n');
           reply = t(
-            `حصص يوم ${DAY_AR[day]}:\n${lines}`,
+            `عندك ${classes.length} ${classes.length === 1 ? 'حصة' : 'حصص'} يوم ${DAY_AR[day]}:\n${lines}`,
+            `حصصك يوم ${DAY_AR[day]}:\n${lines}`,
             `Cours du ${DAY_FR[day]} :\n${lines}`,
           );
         }
@@ -219,9 +263,9 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
       case 'grades': {
         const grades = await getGrades(actor);
         if (grades === null) {
-          reply = t('النتائج خاصة بالطلبة.', 'Les notes concernent les étudiants.');
+          reply = t('النتائج خاصة بالطلبة.', 'النتائج خاصة بالطلبة.', 'Les notes concernent les étudiants.');
         } else if (grades.length === 0) {
-          reply = t('مازال ما عندكش نتائج منشورة.', 'Tu n’as pas encore de notes publiées.');
+          reply = t('مازال ما عندكش نتائج منشورة.', 'ليست لديك نتائج منشورة بعد.', 'Tu n’as pas encore de notes publiées.');
         } else {
           const lines = grades
             .map((g) => `• ${g.title}: ${g.average ?? '—'}/20`)
@@ -231,6 +275,7 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
             ? (avgs.reduce((s, a) => s + a, 0) / avgs.length).toFixed(2)
             : '—';
           reply = t(
+            `هاذي نتائجك المنشورة:\n${lines}\nالمعدل العام متاعك: ${general}/20`,
             `نتائجك المنشورة:\n${lines}\nالمعدل العام: ${general}/20`,
             `Tes notes publiées :\n${lines}\nMoyenne générale : ${general}/20`,
           );
@@ -242,6 +287,7 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
         const balance = await getFtouriBalance(actor);
         reply = t(
           `رصيد Ftouri متاعك: ${balance} tickets. (5 tickets = 1 DT للطالب — تنجم تشري pack من شاشة Ftouri.)`,
+          `رصيد Ftouri الخاص بك: ${balance} تذكرة. (5 تذاكر = 1 دينار للطالب — يمكنك شراء حزمة من شاشة Ftouri.)`,
           `Ton solde Ftouri : ${balance} tickets. (5 tickets = 1 DT pour un étudiant — tu peux acheter un pack depuis l’écran Ftouri.)`,
         );
         break;
@@ -250,12 +296,12 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
       case 'announcements': {
         const list = await getAnnouncements(actor);
         if (list.length === 0) {
-          reply = t('ما فماش إعلانات جديدة.', 'Aucune nouvelle annonce.');
+          reply = t('ما فماش إعلانات جديدة.', 'لا توجد إعلانات جديدة.', 'Aucune nouvelle annonce.');
         } else {
           const lines = list
-            .map((a) => `• ${locale === 'fr' ? a.titleFr : a.titleAr ?? a.titleFr}`)
+            .map((a) => `• ${lang === 'fr' ? a.titleFr : a.titleAr ?? a.titleFr}`)
             .join('\n');
-          reply = t(`آخر الإعلانات:\n${lines}`, `Dernières annonces :\n${lines}`);
+          reply = t(`آخر الإعلانات:\n${lines}`, `آخر الإعلانات:\n${lines}`, `Dernières annonces :\n${lines}`);
         }
         break;
       }
@@ -263,6 +309,7 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
       case 'exams':
         reply = t(
           'مازال ما فماش امتحانات مبرمجة. ميزة Rappel examen جاية قريب.',
+          'لا توجد امتحانات مبرمجة حاليا. ميزة تذكير الامتحان قادمة قريبا.',
           'Aucun examen programmé pour le moment. La fonction Rappel examen arrive bientôt.',
         );
         break;
@@ -295,15 +342,22 @@ chatbotRouter.post('/chatbot/ask', async (req, res, next) => {
         `Moyenne générale: ${general}`,
         `Solde Ftouri: ${balance} tickets`,
       ].join('\n');
-      const prompt = `Tu es l'assistant de l'application Mon Campus (Faculté des Sciences et Techniques de Sidi Bouzid).\nRéponds dans la même langue que la question (arabe ou français), en 3 phrases maximum, de façon simple et directe.\nNe jamais inventer des horaires, des notes ou des dates : utilise uniquement le contexte ci-dessous. Si l'info n'est pas dans le contexte, dis que tu ne sais pas.\n${context}\nQuestion: ${message}`;
+      const langRule =
+        lang === 'fr'
+          ? 'Réponds UNIQUEMENT en français, même si la question est en arabe ou en arabizi.'
+          : lang === 'ar'
+            ? 'أجب بالعربية الفصحى بحروف عربية فقط، حتى لو كان السؤال بالفرنسية أو بالأرابيزي.'
+            : 'جاوب كان بالدارجة التونسية بحروف عربية، حتى كان السؤال بالفرنسية ولا بالأرابيزي (حروف لاتينية). ما تجاوبش بالفرنسية.';
+      const prompt = `Tu es l'assistant de l'application Mon Campus (Faculté des Sciences et Techniques de Sidi Bouzid).\n${langRule}\nEn 3 phrases maximum, de façon simple, directe et amicale.\nNe jamais inventer des horaires, des notes ou des dates : utilise uniquement le contexte ci-dessous. Si l'info n'est pas dans le contexte, dis que tu ne sais pas.\n${context}\nQuestion: ${message}`;
       const gem = await askGemini(prompt);
       if (gem) {
         reply = gem;
         source = 'gemini';
       } else {
         reply = t(
-          'ما لقيتش جواب دقيق على سؤالك. جرب تسأل على: جدول اليوم، النتائج، رصيد Ftouri، ولا الإعلانات.',
-          'Je n’ai pas trouvé de réponse précise. Essaie : emploi du temps, notes, solde Ftouri ou annonces.',
+          'الـ AI ما جاوبش توا، ينجم يكون يرتاح شوية. عاود جرّب بعد لحظات، ولا اسألني على: حصص اليوم، النتائج، رصيد Ftouri، ولا الإعلانات.',
+          'لم يجب الذكاء الاصطناعي الآن، ربما يستريح قليلا. حاول مجددا بعد لحظات، أو اسألني عن: حصص اليوم، النتائج، رصيد Ftouri، أو الإعلانات.',
+          "L'IA n'a pas répondu pour le moment, elle se repose peut-être. Réessaie dans quelques instants, ou demande-moi : emploi du temps, notes, solde Ftouri ou annonces.",
         );
         source = 'fallback';
       }

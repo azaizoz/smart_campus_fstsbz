@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../auth/auth_provider.dart';
+import '../cours/cours_section.dart';
 import 'matieres_provider.dart';
 
 Color _averageColor(double? avg) {
@@ -109,6 +110,7 @@ class MatiereDetailScreen extends ConsumerWidget {
             ),
           ...m.grades.map((g) => _gradeCard(context, g, isAr, multi)),
           if (m.grades.length == 1) _formulaCard(context, m.grades.first, isAr),
+          CoursSection(courseId: m.courseId, courseTitle: title),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => context.go('/timetable'),
