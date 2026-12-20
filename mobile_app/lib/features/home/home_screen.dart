@@ -727,6 +727,16 @@ class AccueilScreen extends ConsumerWidget {
                               : 'Pomodoro + musique pour réviser',
                           onTap: () => context.push('/pomodoro'),
                         ),
+                        _missRow(
+                          context,
+                          icon: Icons.calculate_outlined,
+                          kind: 'lime',
+                          title: isAr ? 'Calculatrice علمية' : 'Calculatrice',
+                          subtitle: isAr
+                              ? 'Casio · تخدم offline'
+                              : 'Casio · fonctionne offline',
+                          onTap: () => context.push('/calculator'),
+                        ),
                       ],
                       const SizedBox(height: 12),
                       Text(
