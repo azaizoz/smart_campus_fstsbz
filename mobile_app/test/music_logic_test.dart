@@ -172,12 +172,29 @@ void main() {
           YtSyncAction.uploadLocal);
     });
 
-    test('merge keeps server order then local extras, deduped', () {
+    test('merge: deletion stays deleted, server additions kept', () {
       YtVideo v(String id) =>
           YtVideo(id: id, titleAr: id, titleFr: id, channel: '', tag: '');
-      expect(mergeYtVideos([v('a'), v('b')], [v('b'), v('c')])
-          .map((e) => e.id), ['a', 'b', 'c']);
-      expect(mergeYtVideos(const [], [v('x')]).map((e) => e.id), ['x']);
+      // Regression: user deletes 'b' locally; server still has it.
+      // Plain union resurrected it — three-way merge must not.
+      expect(
+          mergeYtVideos([v('a'), v('b')], [v('a')], baseIds: {'a', 'b'})
+              .map((e) => e.id),
+          ['a']);
+      // Delete everything: stays empty, not refilled from server.
+      expect(
+          mergeYtVideos([v('a'), v('b')], const [], baseIds: {'a', 'b'}),
+          isEmpty);
+      // Server addition from another device (not in base) is kept,
+      // local addition kept, local order wins.
+      expect(
+          mergeYtVideos([v('a'), v('b'), v('s')], [v('b'), v('c')],
+                  baseIds: {'a', 'b'})
+              .map((e) => e.id),
+          ['b', 'c', 's']);
+      // Legacy install without base: local wins, deletion sticks.
+      expect(mergeYtVideos([v('a'), v('b')], [v('a')]).map((e) => e.id),
+          ['a']);
     });
 
     test('server payload parsing: missing list vs empty list', () {
