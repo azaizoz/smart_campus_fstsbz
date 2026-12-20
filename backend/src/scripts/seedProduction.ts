@@ -8,6 +8,7 @@ import { adminAuth, adminDb } from '../config/firebase.js';
 import { seedTimetables } from './seedTimetables.js';
 import { seedFaculty } from './seedFaculty.js';
 import { seedClubs } from './seedClubs.js';
+import { seedSi2 } from './seedSi2.js';
 
 interface SeedAccount {
   uid: string;
@@ -183,6 +184,7 @@ export async function seedProduction() {
 
   await seedFaculty();
   await seedTimetables();
+  await seedSi2();
   for (const acc of SEED_ACCOUNTS) {
     await upsertSeedUser(acc);
   }
