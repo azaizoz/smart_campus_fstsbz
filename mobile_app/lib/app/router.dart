@@ -32,6 +32,7 @@ import '../features/outbox/outbox_screen.dart';
 import '../features/timetable/timetable_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/plus/plus_screen.dart';
+import '../features/calculator/calculator_screen.dart';
 import '../features/pomodoro/pomodoro_screen.dart';
 import '../features/plus/settings_screen.dart';
 import '../features/professor/prof_sheets.dart';
@@ -260,6 +261,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/club-plus',
         builder: (context, state) => const ClubAdminPlusScreen(),
+      ),
+      GoRoute(
+        path: '/calculator',
+        builder: (context, state) => const CalculatorScreen(),
       ),
       GoRoute(
         path: '/settings',

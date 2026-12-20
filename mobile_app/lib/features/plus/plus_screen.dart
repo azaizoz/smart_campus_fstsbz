@@ -393,6 +393,12 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                     onTap: () => context.push('/profile'),
                   ),
                   menuRow(
+                    icon: Icons.calculate_outlined,
+                    tileColor: tileLime,
+                    label: isAr ? 'Calculatrice علمية' : 'Calculatrice',
+                    onTap: () => context.push('/calculator'),
+                  ),
+                  menuRow(
                     icon: Icons.tune,
                     tileColor: tileLime,
                     label: isAr ? 'الإعدادات' : 'Paramètres',
