@@ -332,12 +332,21 @@ enum YtSyncAction { useServer, uploadLocal }
 YtSyncAction decideYtSync({required bool serverExists, required bool dirty}) =>
     (serverExists && !dirty) ? YtSyncAction.useServer : YtSyncAction.uploadLocal;
 
-/// Union by id: server order first, then local extras. Used when
-/// local edits are dirty so neither side loses additions. A fresh
-/// install's seed list must never be merged over the account list.
-List<YtVideo> mergeYtVideos(List<YtVideo> server, List<YtVideo> local) {
-  final seen = server.map((v) => v.id).toSet();
-  return [...server, ...local.where((v) => !seen.contains(v.id))];
+/// Three-way merge for dirty local edits. [baseIds] are the ids
+/// last synced with the server: an id in base but missing locally
+/// was intentionally deleted here and must NOT be resurrected from
+/// the server copy (the old plain union brought deletions back).
+/// Local order/titles win for items kept locally; genuine server
+/// additions (not in base, not local) are appended. When base is
+/// unknown (legacy install), local wins outright so a deletion
+/// still sticks.
+List<YtVideo> mergeYtVideos(List<YtVideo> server, List<YtVideo> local,
+    {Set<String>? baseIds}) {
+  if (baseIds == null) return [...local];
+  final localIds = local.map((v) => v.id).toSet();
+  final serverAdditions = server
+      .where((v) => !baseIds.contains(v.id) && !localIds.contains(v.id));
+  return [...local, ...serverAdditions];
 }
 
 /// Parses the GET /me/youtube-list payload. Returns null when the

@@ -112,8 +112,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   List<YtVideo> _ytVideos = defaultYtVideos;
   static const _kYtVideos = 'pomodoro_youtube_videos_v1';
   static const _kYtDirty = 'pomodoro_youtube_videos_dirty_v1';
+  static const _kYtBase = 'pomodoro_youtube_videos_base_v1';
   Timer? _ytSyncTimer;
   bool _ytSyncing = false;
+  bool _ytSyncPending = false;
   bool _ytLocalFreshSeed = false;
   String? _ytUid;
 
@@ -157,45 +159,67 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   /// are silent — local keeps working, retry on next open/save.
   Future<void> _syncYtWithAccount(
       {required String? uid, required List<YtVideo> local}) async {
-    if (uid == null || uid.isEmpty || _ytSyncing) return;
+    if (uid == null || uid.isEmpty) return;
+    if (_ytSyncing) {
+      // A save during an in-flight sync must not be dropped:
+      // rerun once with the latest list when it finishes.
+      _ytSyncPending = true;
+      return;
+    }
     _ytSyncing = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       final dirty = prefs.getBool(UserScope.key(_kYtDirty, uid)) ?? false;
+      final baseRaw = prefs.getString(UserScope.key(_kYtBase, uid));
+      Set<String>? baseIds;
+      if (baseRaw != null) {
+        try {
+          baseIds = (jsonDecode(baseRaw) as List).whereType<String>().toSet();
+        } catch (_) {
+          baseIds = null;
+        }
+      }
       final api = ref.read(apiClientProvider);
       final payload = await api.getJson('/me/youtube-list');
       final server = parseServerYtVideos(payload);
       final action =
           decideYtSync(serverExists: server != null, dirty: dirty);
-      if (action == YtSyncAction.useServer) {
+      Future<void> store(List<YtVideo> videos) async {
         await prefs.setString(
-            UserScope.key(_kYtVideos, uid), encodeYtVideos(server!));
-        if (mounted) setState(() => _ytVideos = server);
+            UserScope.key(_kYtVideos, uid), encodeYtVideos(videos));
+        await prefs.setString(UserScope.key(_kYtBase, uid),
+            jsonEncode(videos.map((v) => v.id).toList()));
+        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
+        _ytVideos = videos;
+        if (mounted) setState(() {});
+      }
+
+      if (action == YtSyncAction.useServer) {
+        await store(server!);
       } else if (server != null && dirty && !_ytLocalFreshSeed) {
-        // Both sides have additions: union, server order first.
-        final merged = mergeYtVideos(server, local);
+        // Three-way merge: intentional deletions (in base, gone
+        // locally) stay deleted; server additions are kept.
+        final merged = mergeYtVideos(server, local, baseIds: baseIds);
         await api.putJson('/me/youtube-list',
             {'videos': merged.map((v) => v.toJson()).toList()});
-        await prefs.setString(
-            UserScope.key(_kYtVideos, uid), encodeYtVideos(merged));
-        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
-        if (mounted) setState(() => _ytVideos = merged);
+        await store(merged);
       } else if (server != null && _ytLocalFreshSeed) {
         // Fresh install seed must never overwrite the account list.
-        await prefs.setString(
-            UserScope.key(_kYtVideos, uid), encodeYtVideos(server));
-        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
-        if (mounted) setState(() => _ytVideos = server);
+        await store(server);
       } else {
         await api.putJson('/me/youtube-list',
             {'videos': local.map((v) => v.toJson()).toList()});
-        await prefs.setBool(UserScope.key(_kYtDirty, uid), false);
+        await store(local);
       }
       _ytLocalFreshSeed = false;
     } catch (_) {
       // Offline or server down: keep local, retry later silently.
     } finally {
       _ytSyncing = false;
+      if (_ytSyncPending) {
+        _ytSyncPending = false;
+        unawaited(_syncYtWithAccount(uid: _ytUid, local: _ytVideos));
+      }
     }
   }
 
