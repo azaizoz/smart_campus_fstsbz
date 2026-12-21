@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
+import 'auth_service.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -66,7 +66,7 @@ String friendlyErrorMessage(Object error, {required bool isAr}) {
         ? 'تعذّر الاتصال بالخدمة. تحقق من الـ connexion وجرّب مرة أخرى.'
         : 'Impossible de joindre le service. Vérifie ta connexion puis réessaie.';
   }
-  if (error is FirebaseAuthException) {
+  if (error is AuthException) {
     return isAr
         ? 'انتهت الجلسة متاعك. عاود ادخل وجرّب مرة أخرى.'
         : 'Ta session a expiré. Reconnecte-toi puis réessaie.';
@@ -263,11 +263,9 @@ class ApiClient {
       if (_tokenProvider != null) {
         token = await _tokenProvider(forceRefresh);
       } else {
-        final user = FirebaseAuth.instance.currentUser;
-        if (user == null) {
-          throw const ApiException(401, 'Not authenticated');
-        }
-        token = await user.getIdToken(forceRefresh);
+        // FirebaseAuth on Android, Identity Toolkit REST on
+        // Linux: same Firebase ID token for the backend.
+        token = await AuthService.instance.idToken(forceRefresh: forceRefresh);
       }
     } on ApiException {
       rethrow;

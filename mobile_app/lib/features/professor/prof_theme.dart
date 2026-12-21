@@ -109,6 +109,9 @@ class ProfBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (MediaQuery.sizeOf(context).width >= 820) {
+      return const SizedBox.shrink();
+    }
     final p = ProfPalette.of(context);
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
     // Badge only: select keeps rebuilds to unread changes.

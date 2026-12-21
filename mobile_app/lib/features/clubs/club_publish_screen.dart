@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/contracts/models.dart';
+import '../../core/widgets/app_animations.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 import 'club_widgets.dart';
@@ -66,7 +67,7 @@ class _ClubPublishScreenState extends ConsumerState<ClubPublishScreen> {
   }
 
   void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   /// Sniff the real image type from magic bytes (the picker re-encodes

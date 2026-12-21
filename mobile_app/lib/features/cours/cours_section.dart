@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import 'cours_provider.dart';
 
@@ -39,29 +40,32 @@ class CoursSection extends ConsumerWidget {
     ref.read(coursProvider(courseId).notifier).markViewed(pdf);
     if (!context.mounted) return;
     if (path == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(isAr
+      showAppToast(
+        context,
+        isAr
             ? 'ما نجمناش نحلّو الملف توا، جرّب مرة أخرى'
-            : "Impossible d'ouvrir le fichier pour le moment, réessaie"),
-      ));
+            : "Impossible d'ouvrir le fichier pour le moment, réessaie",
+      );
       return;
     }
-    context.push('/cours/view', extra: {'path': path, 'title': pdf.title});
+    context.push('/cours/view',
+        extra: {'path': path, 'title': pdf.title, 'id': pdf.id});
   }
 
   Future<void> _download(
       BuildContext context, WidgetRef ref, CoursPdf pdf, bool isAr) async {
     final path = await ref.read(coursProvider(courseId).notifier).download(pdf);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(path != null
+    showAppToast(
+      context,
+      path != null
           ? (isAr
               ? 'تنزّل الدرس على التليفون، يخدم بلا connexion'
               : 'Cours téléchargé, disponible hors ligne')
           : (isAr
               ? 'ما نجمناش ننزّلو الملف توا، جرّب مرة أخرى'
-              : 'Téléchargement impossible pour le moment, réessaie')),
-    ));
+              : 'Téléchargement impossible pour le moment, réessaie'),
+    );
   }
 
   @override
@@ -96,10 +100,7 @@ class CoursSection extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         if (state.loading && state.items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: CircularProgressIndicator()),
-          )
+          const ShimmerList(count: 2, height: 76)
         else if (state.failed && state.items.isEmpty)
           _messageCard(
             context,
@@ -119,9 +120,12 @@ class CoursSection extends ConsumerWidget {
                 : 'Aucun cours PDF pour cette matière pour le moment',
           )
         else
-          ...state.items.map(
-            (pdf) => _pdfCard(context, ref, pdf, state, isAr, isDark),
-          ),
+          ...state.items.asMap().entries.map(
+                (e) => FadeSlideIn(
+                  index: e.key,
+                  child: _pdfCard(context, ref, e.value, state, isAr, isDark),
+                ),
+              ),
       ],
     );
   }
@@ -193,15 +197,18 @@ class CoursSection extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9DCEB),
-                  borderRadius: BorderRadius.circular(14),
+              Hero(
+                tag: 'cours-pdf-${pdf.id}',
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9DCEB),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(Icons.picture_as_pdf,
+                      color: AppColors.pink, size: 26),
                 ),
-                child: const Icon(Icons.picture_as_pdf,
-                    color: AppColors.pink, size: 26),
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -15,6 +15,16 @@ class AppConfig {
   static const int authEmulatorPort = 9099;
   static const int firestoreEmulatorPort = 8080;
 
+  /// First screen: `mon_campus /timetable` on desktop, or the
+  /// INITIAL_ROUTE dart-define, else Accueil.
+  static String initialRouteOverride = '';
+  static String get initialRoute => initialRouteOverride.isNotEmpty
+      ? initialRouteOverride
+      : const String.fromEnvironment(
+          'INITIAL_ROUTE',
+          defaultValue: '/accueil',
+        );
+
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:4001/api',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
+import '../../core/widgets/app_animations.dart';
 import 'support_provider.dart';
 
 class SupportScreen extends ConsumerStatefulWidget {
@@ -26,7 +27,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
   }
 
   void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   String _statusLabel(String status, bool isAr) {

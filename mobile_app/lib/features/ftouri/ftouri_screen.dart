@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
+import '../../core/widgets/app_animations.dart';
 import 'ftouri_provider.dart';
 
 class FtouriScreen extends ConsumerStatefulWidget {
@@ -23,7 +24,7 @@ class _FtouriScreenState extends ConsumerState<FtouriScreen> {
   }
 
   void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   String _typeLabel(String type, bool isAr) {

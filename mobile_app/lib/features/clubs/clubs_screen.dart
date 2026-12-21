@@ -6,6 +6,7 @@ import '../../core/contracts/models.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/load_error_view.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import 'club_widgets.dart';
 import 'clubs_provider.dart';
@@ -73,9 +74,7 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
     }
   }
 
-  void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
+  void _snack(String msg) => showAppToast(context, msg);
 
   Future<void> _confirmDeletePublication(ClubPublication pub, bool isAr) async {
     final confirm = await showDialog<bool>(
@@ -166,7 +165,7 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
         child: Builder(
           builder: (context) {
             if (_tab == 0 && state.loading && state.clubs.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
+              return const ShimmerList(count: 3, height: 120);
             }
             if (_tab == 0 && state.error != null && state.clubs.isEmpty) {
               return LoadErrorView(
@@ -302,9 +301,12 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
                       ),
                     )
                   else
-                    for (final club in clubs)
-                      _clubCard(club, isAr, isDark, cardColor, borderColor,
-                          textColor, profile),
+                    for (final (i, club) in clubs.indexed)
+                      FadeSlideIn(
+                        index: i,
+                        child: _clubCard(club, isAr, isDark, cardColor,
+                            borderColor, textColor, profile),
+                      ),
                 ],
               ],
             );
@@ -384,7 +386,7 @@ class _ClubsScreenState extends ConsumerState<ClubsScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  clubAvatar(club),
+                  Hero(tag: 'club-avatar-${club.id}', child: clubAvatar(club)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

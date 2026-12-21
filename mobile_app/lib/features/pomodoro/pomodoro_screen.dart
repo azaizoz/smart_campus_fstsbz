@@ -1,3 +1,4 @@
+import '../../core/platform.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -182,8 +183,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       final api = ref.read(apiClientProvider);
       final payload = await api.getJson('/me/youtube-list');
       final server = parseServerYtVideos(payload);
-      final action =
-          decideYtSync(serverExists: server != null, dirty: dirty);
+      final action = decideYtSync(serverExists: server != null, dirty: dirty);
       Future<void> store(List<YtVideo> videos) async {
         await prefs.setString(
             UserScope.key(_kYtVideos, uid), encodeYtVideos(videos));
@@ -999,12 +999,12 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               children: [
                 RepaintBoundary(
                   child: CustomPaint(
-                  size: const Size(272, 272),
-                  painter: _RingPainter(
-                    fraction: remainingFraction,
-                    color: ringColor,
-                    track: isDark ? _colBorderDark : _colTrack,
-                  ),
+                    size: const Size(272, 272),
+                    painter: _RingPainter(
+                      fraction: remainingFraction,
+                      color: ringColor,
+                      track: isDark ? _colBorderDark : _colTrack,
+                    ),
                   ),
                 ),
                 Column(
@@ -1185,7 +1185,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           style: TextStyle(color: _colMuted, fontSize: 12.5),
         ),
         if (_prof) _profDsHint(isAr, isDark),
-        if (state.exactAlarmGranted == false)
+        if (state.exactAlarmGranted == false && !isLinuxDesktop)
           TextButton.icon(
             onPressed: () => notifier.requestExactAlarmPermission(),
             icon: Icon(Icons.alarm_on_outlined, size: 18),
@@ -1304,7 +1304,12 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   // ---------------------------------------------------------------- page 2
   Widget _musicPage(bool isAr, bool isDark, PomodoroState state) {
     final tabs = <(String, int?)>[
-      (isAr ? 'موسيقى التليفون' : 'Mon téléphone', state.playlist.length),
+      (
+        isAr
+            ? (isLinuxDesktop ? 'الموسيقى متاعي' : 'موسيقى التليفون')
+            : (isLinuxDesktop ? 'Ma musique' : 'Mon téléphone'),
+        state.playlist.length
+      ),
       ('YouTube', null),
       (isAr ? 'أصوات هادية' : 'Ambiance', null),
     ];
@@ -1481,7 +1486,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         if (track.artist.isNotEmpty) track.artist,
         if (track.album.isNotEmpty) track.album,
         if (track.artist.isEmpty && track.album.isEmpty)
-          isAr ? 'من التليفون' : 'Depuis le téléphone',
+          isAr
+              ? (isLinuxDesktop ? 'من المجلّد' : 'من التليفون')
+              : (isLinuxDesktop ? 'Depuis le dossier' : 'Depuis le téléphone'),
       ].join(' · ');
       final duration = track.durationMs > 0
           ? track.duration
@@ -1574,13 +1581,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    state.libraryStatus == MusicLibraryStatus.denied
+                    isLinuxDesktop
                         ? (isAr
-                            ? 'الإذن ترفض، ما نشوفوش مكتبة التليفون. عاود اطلب الإذن ولا زيد ملفات بيدك.'
-                            : "Autorisation refusée : on ne voit pas la bibliothèque. Réessaie, ou ajoute des fichiers.")
-                        : (isAr
-                            ? 'اسمح لـ Mon Campus يقرا موسيقى التليفون، وتظهر أغانيك الكل وحدها.'
-                            : 'Autorise Mon Campus à lire la musique du téléphone, tes morceaux apparaissent tout seuls.'),
+                            ? 'اختار مجلّد الموسيقى متاعك في الـ PC، وأغانيك تظهر وحدها.'
+                            : 'Choisis ton dossier musique sur le PC, tes morceaux apparaissent tout seuls.')
+                        : state.libraryStatus == MusicLibraryStatus.denied
+                            ? (isAr
+                                ? 'الإذن ترفض، ما نشوفوش مكتبة التليفون. عاود اطلب الإذن ولا زيد ملفات بيدك.'
+                                : "Autorisation refusée : on ne voit pas la bibliothèque. Réessaie, ou ajoute des fichiers.")
+                            : (isAr
+                                ? 'اسمح لـ Mon Campus يقرا موسيقى التليفون، وتظهر أغانيك الكل وحدها.'
+                                : 'Autorise Mon Campus à lire la musique du téléphone, tes morceaux apparaissent tout seuls.'),
                     style: TextStyle(
                         color: _text(isDark), fontSize: 13, height: 1.35),
                   ),
@@ -1604,7 +1615,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           height: 16,
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
-                      : Text(isAr ? 'اسمح' : 'Autoriser'),
+                      : Text(isAr
+                          ? (isLinuxDesktop ? 'اختار' : 'اسمح')
+                          : (isLinuxDesktop ? 'Choisir' : 'Autoriser')),
                 ),
               ],
             ),
@@ -1662,11 +1675,19 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       child: Text(
                         state.libraryStatus == MusicLibraryStatus.granted
                             ? (isAr
-                                ? 'ما لقينا حتى أغنية في التليفون. زيد ملفات بيدك لتحت.'
-                                : 'Aucun morceau sur le téléphone. Ajoute des fichiers ci-dessous.')
+                                ? (isLinuxDesktop
+                                    ? 'ما لقينا حتى أغنية في المجلّد. زيد ملفات بيدك لتحت.'
+                                    : 'ما لقينا حتى أغنية في التليفون. زيد ملفات بيدك لتحت.')
+                                : (isLinuxDesktop
+                                    ? 'Aucun morceau dans le dossier. Ajoute des fichiers ci-dessous.'
+                                    : 'Aucun morceau sur le téléphone. Ajoute des fichiers ci-dessous.'))
                             : (isAr
-                                ? 'زيد أغاني من تلفونك وتشغّلهم وقت التركيز، يخدمو offline.'
-                                : 'Ajoute des morceaux depuis ton téléphone, ils marchent offline.'),
+                                ? (isLinuxDesktop
+                                    ? 'اختار مجلّد الموسيقى وتشغّل أغانيك وقت التركيز، يخدمو offline.'
+                                    : 'زيد أغاني من تلفونك وتشغّلهم وقت التركيز، يخدمو offline.')
+                                : (isLinuxDesktop
+                                    ? 'Choisis ton dossier musique, ils marchent offline.'
+                                    : 'Ajoute des morceaux depuis ton téléphone, ils marchent offline.')),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: _colMuted, height: 1.45),
                       ),
@@ -1734,7 +1755,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 icon: Icon(Icons.refresh, size: 20),
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(8),
-                tooltip: isAr ? 'عاود اقرا التليفون' : 'Relire le téléphone',
+                tooltip: isAr
+                    ? (isLinuxDesktop
+                        ? 'عاود اقرا المجلّد'
+                        : 'عاود اقرا التليفون')
+                    : (isLinuxDesktop
+                        ? 'Relire le dossier'
+                        : 'Relire le téléphone'),
               ),
             ],
           ],
@@ -2050,7 +2077,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                          isAr ? 'LIVE · ما يتلعبش هنا' : 'LIVE · non lisible ici',
+                          isAr
+                              ? 'LIVE · ما يتلعبش هنا'
+                              : 'LIVE · non lisible ici',
                           style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10.5,

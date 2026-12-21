@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/home_widgets.dart';
 import '../../core/contracts/models.dart';
 import '../../core/services/api_client.dart';
+import '../../core/services/auth_service.dart';
 import '../../core/services/offline_cache.dart';
 import '../../core/services/push_messaging.dart';
 import '../../core/services/user_scope.dart';
@@ -52,8 +52,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _restoreSession() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    // Android: FirebaseAuth restores itself. Linux: reloads the
+    // refresh token from the secret store (REST auth).
+    await AuthService.instance.restore();
+    if (!AuthService.instance.isSignedIn) {
       state = const AuthState(loading: false);
       return;
     }
@@ -63,10 +65,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> signIn(String email, String password) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
+      await AuthService.instance.signIn(email, password);
       await _loadStudentProfile();
     } catch (_) {
       state = state.copyWith(
@@ -89,7 +88,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           profile.role != 'professor' &&
           profile.role != 'club_admin') {
         await _clearCachedProfile();
-        await FirebaseAuth.instance.signOut();
+        await AuthService.instance.signOut();
         state = const AuthState(
           loading: false,
           errorKey: 'studentOnlyError',
@@ -98,7 +97,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       await _saveCachedProfile(data);
-      _ref.read(localeProvider.notifier).state = Locale(profile.preferredLocale);
+      _ref.read(localeProvider.notifier).state =
+          Locale(profile.preferredLocale);
       state = AuthState(profile: profile, loading: false);
       // Register this device for push notifications (best-effort, non-blocking).
       unawaited(registerPushToken(_ref, _ref.read(apiClientProvider)));
@@ -110,7 +110,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (err is ApiException &&
           (err.statusCode == 401 || err.statusCode == 403)) {
         await _clearCachedProfile();
-        await FirebaseAuth.instance.signOut();
+        await AuthService.instance.signOut();
         state = const AuthState(
           loading: false,
           errorKey: 'invalidCredentials',
@@ -128,7 +128,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(loading: false);
         return;
       }
-      await FirebaseAuth.instance.signOut();
+      await AuthService.instance.signOut();
       state = const AuthState(
         loading: false,
         errorKey: 'invalidCredentials',
@@ -139,13 +139,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Re-fetches the profile from the backend (called when connectivity
   /// returns). On failure it keeps the current profile (see above).
   Future<void> refreshProfile() async {
-    if (FirebaseAuth.instance.currentUser == null) return;
+    if (!AuthService.instance.isSignedIn) return;
     await _loadStudentProfile();
   }
 
   Future<void> _saveCachedProfile(Map<String, dynamic> data) async {
     final prefs = await SharedPreferences.getInstance();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = AuthService.instance.uid;
     if (uid == null) return;
     await prefs.setString(UserScope.activeUidKey, uid);
     await prefs.setString('cached_profile_$uid', jsonEncode(data));
@@ -155,7 +155,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<StudentProfile?> _loadCachedProfile() async {
     final prefs = await SharedPreferences.getInstance();
     // Only ever the signed-in account's own cached profile.
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = AuthService.instance.uid;
     if (uid == null) return null;
     var raw = prefs.getString('cached_profile_$uid');
     if (raw == null) {
@@ -182,7 +182,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> _clearCachedProfile() async {
     final prefs = await SharedPreferences.getInstance();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = AuthService.instance.uid;
     if (uid != null) await prefs.remove('cached_profile_$uid');
     await prefs.remove('cached_profile');
     await prefs.remove(UserScope.activeUidKey);
@@ -200,18 +200,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Sends a Firebase password-reset email. Returns null on success,
-  /// or the FirebaseAuthException code (e.g. 'invalid-email',
-  /// 'user-not-found') on failure.
-  Future<String?> sendPasswordReset(String email) async {
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return e.code;
-    } catch (_) {
-      return 'unknown';
-    }
-  }
+  /// or an error code (e.g. 'invalid-email', 'user-not-found').
+  Future<String?> sendPasswordReset(String email) =>
+      AuthService.instance.sendPasswordReset(email);
 
   Future<void> signOut() async {
     final uid = state.profile?.uid;
@@ -223,7 +214,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     // Home-screen widgets must not keep personal data after logout.
     await HomeWidgets.clear();
     await _clearCachedProfile();
-    await FirebaseAuth.instance.signOut();
+    await AuthService.instance.signOut();
     state = const AuthState(loading: false);
     if (uid != null) {
       // Logout wipes the offline cache (and the pending outbox) so the

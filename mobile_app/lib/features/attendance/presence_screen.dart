@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/load_error_view.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import 'presence_provider.dart';
 
@@ -78,17 +79,13 @@ class PresenceScreen extends ConsumerWidget {
     Widget rateBar(int? rate, {required bool onTeal}) {
       final value = (rate ?? 0) / 100;
       final low = rate != null && rate < 70;
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: LinearProgressIndicator(
-          value: value,
-          minHeight: 8,
-          backgroundColor:
-              onTeal ? Colors.white.withValues(alpha: 0.25) : borderColor,
-          valueColor: AlwaysStoppedAnimation(
+      return AnimatedProgress(
+        value: value,
+        minHeight: 8,
+        backgroundColor:
+            onTeal ? Colors.white.withValues(alpha: 0.25) : borderColor,
+        color:
             low ? AppColors.pink : (onTeal ? AppColors.lime : AppColors.teal),
-          ),
-        ),
       );
     }
 

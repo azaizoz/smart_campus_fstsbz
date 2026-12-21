@@ -169,6 +169,39 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 \
 The light arm64 release APK is ~34 MB. It is signed with the debug key for
 the demo; a shared release keystore is planned after the demo.
 
+### Linux desktop (Fedora)
+
+Same Flutter codebase, old design, sidebar layout at >= 820 px wide
+(mobile layout below). Firebase has no official Linux implementation,
+so Linux auth uses the Identity Toolkit REST API directly
+(`signInWithPassword` + refresh token in KDE Wallet/libsecret via
+`secret-tool`, 0600 file fallback in `~/.config/mon-campus/`); the
+backend receives the same Firebase ID token as on Android.
+
+```bash
+sudo dnf install clang cmake ninja-build pkgconf-pkg-config gtk3-devel mpv-libs
+cd mobile_app
+flutter config --enable-linux-desktop
+flutter build linux --release \
+  --dart-define=USE_EMULATOR=false \
+  --dart-define=API_BASE_URL=https://mon-campus-backend.onrender.com/api \
+  --dart-define=FIREBASE_API_KEY=<from android/app/google-services.json> \
+  --dart-define=FIREBASE_APP_ID=1:143692948289:android:26b7b1355cebb000f537c0 \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
+bash tool/package_linux.sh   # dist/mon-campus-linux-x64.tar.gz
+tar xzf dist/mon-campus-linux-x64.tar.gz
+./mon-campus-linux/mon-campus.sh            # or: .../mon-campus.sh /timetable
+```
+
+Desktop v1 differences (absent from the UI, never dead buttons):
+no camera scan (manual FACNA code), no FCM push (in-app inbox +
+60 s polling), no home-screen widgets, no assistant microphone/TTS,
+course PDFs open in the system reader (pdfx has no Linux build),
+local music = a user-chosen folder scanned recursively, audio via
+just_audio_media_kit/libmpv (bundled into the tar.gz when found on
+the build machine, else `mpv-libs` above). Without libmpv the app
+still starts; only music playback is unavailable.
+
 ### Tests
 
 ```bash

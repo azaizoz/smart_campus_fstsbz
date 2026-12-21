@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/services/outbox.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/platform.dart';
 import '../widgets/home_widgets.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../auth/auth_provider.dart';
@@ -327,7 +328,8 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                       label: 'Focus / تركيز',
                       onTap: () => context.push('/pomodoro'),
                     ),
-                  menuRow(
+                  if (!isLinuxDesktop)
+                    menuRow(
                     icon: Icons.widgets_outlined,
                     tileColor: tileYellow,
                     label: isAr

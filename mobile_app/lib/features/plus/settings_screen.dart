@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 
 /// Paramètres : langue (FR/AR) et thème (clair/sombre/système),
@@ -19,8 +20,13 @@ class SettingsScreen extends ConsumerWidget {
     final borderColor =
         isDark ? const Color(0xFF3A3542) : const Color(0xFFE8DFC8);
     final textColor = isDark ? AppColors.cream : AppColors.ink;
+    Offset? themeTap;
 
-    Widget settingsCard({required IconData icon, required Color tileColor, required String label, required Widget child}) {
+    Widget settingsCard(
+        {required IconData icon,
+        required Color tileColor,
+        required String label,
+        required Widget child}) {
       return Container(
         decoration: BoxDecoration(
           color: cardColor,
@@ -85,25 +91,34 @@ class SettingsScreen extends ConsumerWidget {
             icon: Icons.brightness_6_outlined,
             tileColor: const Color(0xFFFFEFC2),
             label: isAr ? 'المظهر' : 'Thème',
-            child: SegmentedButton<ThemeMode>(
-              segments: [
-                ButtonSegment(
-                  value: ThemeMode.light,
-                  label: Text(isAr ? 'فاتح' : 'Clair'),
-                ),
-                ButtonSegment(
-                  value: ThemeMode.dark,
-                  label: Text(isAr ? 'داكن' : 'Sombre'),
-                ),
-                ButtonSegment(
-                  value: ThemeMode.system,
-                  label: Text(isAr ? 'النظام' : 'Système'),
-                ),
-              ],
-              selected: {themeMode},
-              onSelectionChanged: (values) {
-                ref.read(themeModeProvider.notifier).set(values.first);
-              },
+            child: Listener(
+              onPointerDown: (e) => themeTap = e.position,
+              child: SegmentedButton<ThemeMode>(
+                segments: [
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text(isAr ? 'فاتح' : 'Clair'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text(isAr ? 'داكن' : 'Sombre'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text(isAr ? 'النظام' : 'Système'),
+                  ),
+                ],
+                selected: {themeMode},
+                onSelectionChanged: (values) {
+                  final size = MediaQuery.sizeOf(context);
+                  ThemeReveal.switchWithReveal(
+                    context,
+                    origin: themeTap ?? Offset(size.width / 2, size.height / 2),
+                    switchTheme: () =>
+                        ref.read(themeModeProvider.notifier).set(values.first),
+                  );
+                },
+              ),
             ),
           ),
           const SizedBox(height: 24),

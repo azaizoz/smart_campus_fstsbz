@@ -35,6 +35,10 @@ dependencies:
   path_provider: ^2.1.7
   speech_to_text: ^7.5.0
   just_audio: ^0.10.6
+  # Linux desktop audio backend for just_audio (system libmpv,
+  # Fedora: mpv-libs); inert on Android.
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_linux: ^1.2.1
   flutter_local_notifications: ^21.0.0
   timezone: ^0.11.2
   audio_service: ^0.18.19

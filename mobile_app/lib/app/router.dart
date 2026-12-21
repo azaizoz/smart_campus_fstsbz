@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/config/app_config.dart';
 import '../core/contracts/models.dart';
 import '../features/attendance/qr_generator_screen.dart';
 import '../features/attendance/qr_scanner_screen.dart';
@@ -42,7 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authProvider);
 
   final router = GoRouter(
-    initialLocation: '/accueil',
+    initialLocation: AppConfig.initialRoute,
     redirect: (context, state) {
       final loggingIn = state.matchedLocation == '/login' ||
           state.matchedLocation == '/register';
@@ -181,6 +182,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           return PdfViewerScreen(
             filePath: extra?['path'] ?? '',
             title: extra?['title'] ?? 'Cours',
+            heroId: extra?['id'] ?? '',
           );
         },
       ),

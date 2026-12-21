@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/contracts/models.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import '../cours/cours_section.dart';
 import 'matieres_provider.dart';
@@ -235,40 +236,69 @@ class MatiereDetailScreen extends ConsumerWidget {
     final missing = (g.tp == null ? 1 : 0) +
         (g.ds == null ? 1 : 0) +
         (g.examen == null ? 1 : 0);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            isAr ? 'كيفاش تحسب المعدل' : 'Comment la moyenne est calculée',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            parts.isEmpty
-                ? (isAr ? 'لا توجد نتائج بعد' : 'Aucune note pour le moment')
-                : '${parts.join(' + ')} = ${_fmt(g.average)}/20',
-          ),
-          if (missing > 0 && parts.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                isAr
-                    ? 'المعدل محسوب من العناصر الموجودة فقط (إعادة توزيع الأوزان)'
-                    : 'Moyenne calculée sur les composantes disponibles '
-                        '(re-pondération)',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+    var expanded = true;
+    return StatefulBuilder(
+      builder: (context, setState) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              onTap: () => setState(() => expanded = !expanded),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? 'كيفاش تحسب المعدل'
+                          : 'Comment la moyenne est calculée',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 280),
+                    child: const Icon(Icons.expand_more, size: 20),
+                  ),
+                ],
               ),
             ),
-        ],
+            AnimatedExpand(
+              expanded: expanded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 8),
+                  Text(
+                    parts.isEmpty
+                        ? (isAr
+                            ? 'لا توجد نتائج بعد'
+                            : 'Aucune note pour le moment')
+                        : '${parts.join(' + ')} = ${_fmt(g.average)}/20',
+                  ),
+                  if (missing > 0 && parts.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        isAr
+                            ? 'المعدل محسوب من العناصر الموجودة فقط (إعادة توزيع الأوزان)'
+                            : 'Moyenne calculée sur les composantes disponibles '
+                                '(re-pondération)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/contracts/models.dart';
+import '../../core/platform.dart';
 import '../pomodoro/pomodoro_logic.dart';
 
 /// Android home-screen widgets (preview approved 2026-12-19).
@@ -35,6 +36,7 @@ class HomeWidgets {
   ];
 
   static Future<void> _save(Map<String, Object?> values) async {
+    if (isLinuxDesktop) return; // no home-screen widgets on desktop
     try {
       for (final entry in values.entries) {
         await HomeWidget.saveWidgetData(entry.key, entry.value);
@@ -47,6 +49,7 @@ class HomeWidgets {
   }
 
   static Future<void> _update(List<String> providers) async {
+    if (isLinuxDesktop) return;
     try {
       for (final provider in providers) {
         await HomeWidget.updateWidget(qualifiedAndroidName: provider);
@@ -58,6 +61,7 @@ class HomeWidgets {
   /// when the launcher does not support pinning; the student can
   /// still add widgets from the launcher's own widget list.
   static Future<bool> requestPin(String provider) async {
+    if (isLinuxDesktop) return false;
     try {
       final supported = await HomeWidget.isRequestPinWidgetSupported();
       if (supported != true) return false;
@@ -205,7 +209,9 @@ Map<String, Object?> buildTimetableSnapshot({
   // after it named underneath (preview behaviour).
   ({TimetableEntry entry, DateTime day, bool cancelled})? next;
   ({TimetableEntry entry, DateTime day})? after;
-  for (var offset = 0; offset < 8 && (next == null || after == null); offset++) {
+  for (var offset = 0;
+      offset < 8 && (next == null || after == null);
+      offset++) {
     final day = today.add(Duration(days: offset));
     final dayEntries = entries.where((e) => e.dayOfWeek == day.weekday).toList()
       ..sort((a, b) => a.startMinute.compareTo(b.startMinute));
@@ -285,8 +291,9 @@ Map<String, Object?> buildDsSnapshot({
   if (best == null || bestStart == null) {
     return {'ds_title': '', 'ds_meta': '', 'ds_epoch': 0, 'ds_room': ''};
   }
-  final title =
-      isAr && best.courseTitleAr.isNotEmpty ? best.courseTitleAr : best.courseTitleFr;
+  final title = isAr && best.courseTitleAr.isNotEmpty
+      ? best.courseTitleAr
+      : best.courseTitleFr;
   final d = bestStart;
   final dateLabel =
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${_hhmm(best.startMinute)}';
@@ -329,7 +336,8 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     final uid = await UserScope.activeUid(prefs);
     if (uid == null) return; // logged out: nothing personal to toggle
     final engineKey = UserScope.key('pomodoro_engine', uid);
-    final raw = prefs.getString(engineKey) ?? prefs.getString('pomodoro_engine');
+    final raw =
+        prefs.getString(engineKey) ?? prefs.getString('pomodoro_engine');
     final engine = raw == null
         ? PomodoroEngine()
         : PomodoroEngine.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -349,16 +357,14 @@ Future<void> homeWidgetBackgroundCallback(Uri? uri) async {
     await HomeWidget.saveWidgetData('focus_running', engine.running);
     await HomeWidget.saveWidgetData('focus_phase', engine.phase.name);
     await HomeWidget.saveWidgetData('focus_subject', matiere ?? '');
-    await HomeWidget.saveWidgetData(
-        'focus_remaining', engine.remainingAt(now));
+    await HomeWidget.saveWidgetData('focus_remaining', engine.remainingAt(now));
     await HomeWidget.saveWidgetData(
       'focus_end_epoch',
       engine.running && engine.endTime != null
           ? engine.endTime!.millisecondsSinceEpoch
           : 0,
     );
-    await HomeWidget.saveWidgetData(
-        'updated_at', now.millisecondsSinceEpoch);
+    await HomeWidget.saveWidgetData('updated_at', now.millisecondsSinceEpoch);
     await HomeWidget.updateWidget(
         qualifiedAndroidName: HomeWidgets.focusProvider);
   } catch (_) {

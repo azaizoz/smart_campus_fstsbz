@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../core/platform.dart';
 import 'music_logic.dart';
 
 /// The single Android media-session handler for Mon Campus music
@@ -12,6 +13,9 @@ import 'music_logic.dart';
 MusicAudioHandler? musicAudioHandler;
 
 Future<MusicAudioHandler?> initMusicAudioHandler() async {
+  // No Android media session on Linux: in-app controls only
+  // (MPRIS/KDE controls are a possible v2).
+  if (isLinuxDesktop) return null;
   if (musicAudioHandler != null) return musicAudioHandler;
   try {
     musicAudioHandler = await AudioService.init<MusicAudioHandler>(
