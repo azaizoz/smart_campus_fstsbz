@@ -298,10 +298,10 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                       const SizedBox(height: 2),
                       Text(
                         isAr
-                            ? (isLinuxDesktop
+                            ? (isDesktop
                                 ? 'ادخل الكود اللي يعرضو الأستاذ في القاعة'
                                 : 'امسح رمز QR المعروض في القاعة')
-                            : (isLinuxDesktop
+                            : (isDesktop
                                 ? 'Saisis le code affiché en classe'
                                 : 'Scannez le QR affiché en classe'),
                         style: const TextStyle(
@@ -342,7 +342,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                     children: [
                       // No camera scanner on Linux desktop: manual
                       // FACNA code entry below is the way in.
-                      if (isLinuxDesktop)
+                      if (isDesktop)
                         Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,

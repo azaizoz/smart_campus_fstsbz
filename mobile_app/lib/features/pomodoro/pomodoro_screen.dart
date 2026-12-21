@@ -1198,7 +1198,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           style: TextStyle(color: _colMuted, fontSize: 12.5),
         ),
         if (_prof) _profDsHint(isAr, isDark),
-        if (state.exactAlarmGranted == false && !isLinuxDesktop)
+        if (state.exactAlarmGranted == false && !isDesktop)
           TextButton.icon(
             onPressed: () => notifier.requestExactAlarmPermission(),
             icon: Icon(Icons.alarm_on_outlined, size: 18),
@@ -1319,8 +1319,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     final tabs = <(String, int?)>[
       (
         isAr
-            ? (isLinuxDesktop ? 'الموسيقى متاعي' : 'موسيقى التليفون')
-            : (isLinuxDesktop ? 'Ma musique' : 'Mon téléphone'),
+            ? (isDesktop ? 'الموسيقى متاعي' : 'موسيقى التليفون')
+            : (isDesktop ? 'Ma musique' : 'Mon téléphone'),
         state.playlist.length
       ),
       ('YouTube', null),
@@ -1530,8 +1530,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         if (track.album.isNotEmpty) track.album,
         if (track.artist.isEmpty && track.album.isEmpty)
           isAr
-              ? (isLinuxDesktop ? 'من المجلّد' : 'من التليفون')
-              : (isLinuxDesktop ? 'Depuis le dossier' : 'Depuis le téléphone'),
+              ? (isDesktop ? 'من المجلّد' : 'من التليفون')
+              : (isDesktop ? 'Depuis le dossier' : 'Depuis le téléphone'),
       ].join(' · ');
       final duration = track.durationMs > 0
           ? track.duration
@@ -1624,7 +1624,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    isLinuxDesktop
+                    isDesktop
                         ? (isAr
                             ? 'اختار مجلّد الموسيقى متاعك في الـ PC، وأغانيك تظهر وحدها.'
                             : 'Choisis ton dossier musique sur le PC, tes morceaux apparaissent tout seuls.')
@@ -1659,8 +1659,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
                       : Text(isAr
-                          ? (isLinuxDesktop ? 'اختار' : 'اسمح')
-                          : (isLinuxDesktop ? 'Choisir' : 'Autoriser')),
+                          ? (isDesktop ? 'اختار' : 'اسمح')
+                          : (isDesktop ? 'Choisir' : 'Autoriser')),
                 ),
               ],
             ),
@@ -1718,17 +1718,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       child: Text(
                         state.libraryStatus == MusicLibraryStatus.granted
                             ? (isAr
-                                ? (isLinuxDesktop
+                                ? (isDesktop
                                     ? 'ما لقينا حتى أغنية في المجلّد. زيد ملفات بيدك لتحت.'
                                     : 'ما لقينا حتى أغنية في التليفون. زيد ملفات بيدك لتحت.')
-                                : (isLinuxDesktop
+                                : (isDesktop
                                     ? 'Aucun morceau dans le dossier. Ajoute des fichiers ci-dessous.'
                                     : 'Aucun morceau sur le téléphone. Ajoute des fichiers ci-dessous.'))
                             : (isAr
-                                ? (isLinuxDesktop
+                                ? (isDesktop
                                     ? 'اختار مجلّد الموسيقى وتشغّل أغانيك وقت التركيز، يخدمو offline.'
                                     : 'زيد أغاني من تلفونك وتشغّلهم وقت التركيز، يخدمو offline.')
-                                : (isLinuxDesktop
+                                : (isDesktop
                                     ? 'Choisis ton dossier musique, ils marchent offline.'
                                     : 'Ajoute des morceaux depuis ton téléphone, ils marchent offline.')),
                         textAlign: TextAlign.center,
@@ -1799,10 +1799,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(8),
                 tooltip: isAr
-                    ? (isLinuxDesktop
+                    ? (isDesktop
                         ? 'عاود اقرا المجلّد'
                         : 'عاود اقرا التليفون')
-                    : (isLinuxDesktop
+                    : (isDesktop
                         ? 'Relire le dossier'
                         : 'Relire le téléphone'),
               ),

@@ -602,7 +602,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _ensureNotificationPermission() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       _exactAlarmGranted = true; // libnotify needs no permission
       return;
     }
@@ -620,7 +620,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   /// Opens the system exact-alarm settings (student action from UI).
   Future<void> requestExactAlarmPermission() async {
-    if (isLinuxDesktop) return;
+    if (isDesktop) return;
     try {
       await _ensureNotifications();
       final android = _notifications.resolvePlatformSpecificImplementation<
@@ -665,7 +665,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
                 : 'Nouveau cycle, on se concentre 💪',
           ),
       };
-      if (isLinuxDesktop) {
+      if (isDesktop) {
         // flutter_local_notifications has no zonedSchedule on Linux:
         // an in-app timer fires the libnotify notification at the
         // phase end (the app is open on desktop anyway).
@@ -757,7 +757,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _loadPhoneLibraryIfGranted() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       final folder = _musicFolderPath;
       if (folder != null && folder.isNotEmpty) {
         await _scanMusicFolder(folder);
@@ -831,7 +831,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> requestPhoneLibrary() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       try {
         final folder = await FilePicker.platform.getDirectoryPath(
           dialogTitle:
@@ -887,7 +887,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> refreshPhoneLibrary() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       final folder = _musicFolderPath;
       if (folder == null || folder.isEmpty) {
         await requestPhoneLibrary();

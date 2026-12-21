@@ -49,7 +49,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (!isLinuxDesktop) {
+    if (!isDesktop) {
       // Focus widget button (background isolate) + widget taps.
       HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
       _widgetClicks = HomeWidget.widgetClicked.listen(_openWidgetRoute);
@@ -164,7 +164,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       // The Focus widget may have toggled the timer while we were away.
       ref.read(pomodoroProvider.notifier).reloadEngineFromPrefs();
       _scheduleSync();
-      if (isLinuxDesktop && ref.read(authProvider).isAuthenticated) {
+      if (isDesktop && ref.read(authProvider).isAuthenticated) {
         ref.read(notificationsProvider.notifier).refresh();
       }
     }

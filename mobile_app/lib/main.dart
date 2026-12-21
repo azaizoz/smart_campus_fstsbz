@@ -34,7 +34,7 @@ Future<void> main(List<String> args) async {
   PaintingBinding.instance.imageCache.maximumSize = 200;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
 
-  if (isLinuxDesktop) {
+  if (isDesktop) {
     // Linux desktop: Firebase has no official Linux implementation.
     // Auth goes through the Identity Toolkit REST API (see
     // AuthService), notifications use the in-app inbox, and
@@ -47,8 +47,8 @@ Future<void> main(List<String> args) async {
       final exeDir = File(Platform.resolvedExecutable).parent.path;
       final bundledMpv = File('$exeDir/lib/libmpv.so.2');
       JustAudioMediaKit.ensureInitialized(
-        linux: true,
-        windows: false,
+        linux: isLinuxDesktop,
+        windows: isWindowsDesktop,
         libmpv: bundledMpv.existsSync() ? bundledMpv.path : null,
       );
     } catch (_) {

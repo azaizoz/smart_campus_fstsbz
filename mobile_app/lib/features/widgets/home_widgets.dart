@@ -36,7 +36,7 @@ class HomeWidgets {
   ];
 
   static Future<void> _save(Map<String, Object?> values) async {
-    if (isLinuxDesktop) return; // no home-screen widgets on desktop
+    if (isDesktop) return; // no home-screen widgets on desktop
     try {
       for (final entry in values.entries) {
         await HomeWidget.saveWidgetData(entry.key, entry.value);
@@ -49,7 +49,7 @@ class HomeWidgets {
   }
 
   static Future<void> _update(List<String> providers) async {
-    if (isLinuxDesktop) return;
+    if (isDesktop) return;
     try {
       for (final provider in providers) {
         await HomeWidget.updateWidget(qualifiedAndroidName: provider);
@@ -61,7 +61,7 @@ class HomeWidgets {
   /// when the launcher does not support pinning; the student can
   /// still add widgets from the launcher's own widget list.
   static Future<bool> requestPin(String provider) async {
-    if (isLinuxDesktop) return false;
+    if (isDesktop) return false;
     try {
       final supported = await HomeWidget.isRequestPinWidgetSupported();
       if (supported != true) return false;
