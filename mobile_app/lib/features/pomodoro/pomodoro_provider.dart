@@ -210,7 +210,11 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   /// Owned by the audio handler when it exists (it must outlive
   /// this notifier for background playback); never disposed here.
-  late final AudioPlayer _musicPlayer = _audioHandler?.player ?? AudioPlayer();
+  // Desktop: media_kit sends headers directly. just_audio proxy
+  // rewrites googlevideo to http://127.0.0.1 and mpv fails to open
+  // it (Elyanna Ghazali search result, verified live) - disable.
+  late final AudioPlayer _musicPlayer = _audioHandler?.player ??
+      AudioPlayer(useProxyForRequestHeaders: !isDesktop);
   final AudioPlayer _ambientPlayer = AudioPlayer();
   final AudioPlayer _chimePlayer = AudioPlayer();
   final FlutterLocalNotificationsPlugin _notifications =
@@ -615,7 +619,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     HapticFeedback.heavyImpact();
     if (_chimeEnabled) {
       try {
-        await _chimePlayer.setAsset('assets/audio/chime.ogg');
+        await _setBundledAsset(_chimePlayer, 'assets/audio/chime.ogg');
         await _chimePlayer.play();
       } catch (_) {
         // The notification + vibration still alert the student.
@@ -1335,8 +1339,23 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           for (final url in resolved.urls) {
             try {
               await _musicPlayer
-                  .setAudioSource(AudioSource.uri(url, headers: youtubePlaybackHeaders))
+                  .setAudioSource(
+                      AudioSource.uri(url, headers: youtubePlaybackHeaders),
+                      preload: !isDesktop)
                   .timeout(const Duration(seconds: 25));
+              if (isDesktop) {
+                // media_kit load completes only after buffering;
+                // start now and verify position actually advances.
+                unawaited(_musicPlayer.play());
+                final sw = Stopwatch()..start();
+                while (sw.elapsed < const Duration(seconds: 15) &&
+                    _musicPlayer.position.inMilliseconds < 300) {
+                  await Future<void>.delayed(const Duration(milliseconds: 250));
+                }
+                if (_musicPlayer.position.inMilliseconds < 300) {
+                  throw TimeoutException("desktop youtube no progress");
+                }
+              }
               loaded = true;
               break;
             } catch (e) {
@@ -1544,6 +1563,22 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     'sea': 'assets/audio/sea.ogg',
   };
 
+  /// Desktop media_kit cannot open Flutter asset paths via
+  /// just_audio setAsset (grey/no-play); extract to cache file.
+  Future<void> _setBundledAsset(AudioPlayer player, String asset) async {
+    if (!isDesktop) {
+      await player.setAsset(asset);
+      return;
+    }
+    final data = await rootBundle.load(asset);
+    final dir = await getApplicationCacheDirectory();
+    final file = File("${dir.path}/${asset.split("/").last}");
+    if (!await file.exists() || await file.length() != data.lengthInBytes) {
+      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    }
+    await player.setFilePath(file.path);
+  }
+
   Future<void> toggleAmbient(String kind) async {
     try {
       if (_ambientKind == kind && _ambientPlayer.playing) {
@@ -1552,7 +1587,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         await _ambientPlayer.play();
       } else {
         _ambientKind = kind;
-        await _ambientPlayer.setAsset(ambientAssets[kind]!);
+        await _setBundledAsset(_ambientPlayer, ambientAssets[kind]!);
         await _ambientPlayer.setLoopMode(LoopMode.one);
         await _ambientPlayer.setVolume(_ambientVolume);
         await _ambientPlayer.play();
