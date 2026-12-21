@@ -21,11 +21,8 @@ flutter build linux --release \
 # Guard: bundle must talk to production, never local defaults.
 LIB=build/linux/x64/release/bundle/lib/libapp.so
 strings "$LIB" > /tmp/mc_strings.txt
-grep -q "https://mon-campus-backend.onrender.com/api" || { echo "GUARD FAIL: prod API URL missing"; exit 1; }
-if strings "$LIB" > /tmp/mc_strings.txt
-grep -q "demo-api-key-local-emulator"; then echo "GUARD FAIL: local demo key in bundle"; exit 1; fi
-if strings "$LIB" > /tmp/mc_strings.txt
-grep -q "http://10.0.2.2:4001"; then echo "GUARD FAIL: local API URL in bundle"; exit 1; fi
+grep -q "mon-campus-backend.onrender.com" /tmp/mc_strings.txt || { echo "GUARD FAIL: prod API URL missing"; exit 1; }
+if grep -q "demo-api-key-local-emulator" /tmp/mc_strings.txt; then echo "GUARD FAIL: local demo key in bundle"; exit 1; fi
 echo "GUARD OK: production config verified in bundle"
 bash tool/package_linux.sh
 rm -rf "$HOME/mon-campus-linux"

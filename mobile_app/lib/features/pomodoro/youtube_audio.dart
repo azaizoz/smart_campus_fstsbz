@@ -336,7 +336,7 @@ class YoutubeAudioService {
           'User-Agent': _visionUa,
           'Accept-Language': 'en-US',
         },
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 8));
       final m = RegExp(r'"visitorData":"([^"]+)"').firstMatch(r.body);
       if (m != null) {
         _visitorData = m.group(1);
@@ -446,7 +446,7 @@ class YoutubeAudioService {
               'racyCheckOk': true,
             }),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 12));
       if (r.statusCode != 200) return null;
       final data = jsonDecode(r.body);
       if (data is! Map<String, dynamic>) return null;
@@ -519,13 +519,20 @@ class YoutubeAudioService {
   Future<YoutubeResolvedAudio> _validated(YoutubeResolvedAudio r) async {
     final good = <Uri>[];
     for (final u in r.urls.take(6)) {
+      // Streamed + cancelled after the status: http.get would
+      // download the whole file if a host ignores Range (a 4h mix
+      // is ~400MB), which looks exactly like stuck 'Preparation'.
+      final client = http.Client();
       try {
-        final resp = await http.get(u, headers: {
-          ...youtubePlaybackHeaders,
-          'Range': 'bytes=0-1023',
-        }).timeout(const Duration(seconds: 12));
+        final req = http.Request('GET', u)
+          ..headers.addAll({...youtubePlaybackHeaders, 'Range': 'bytes=0-1023'});
+        final resp = await client.send(req).timeout(const Duration(seconds: 6));
         if (resp.statusCode == 200 || resp.statusCode == 206) good.add(u);
-      } catch (_) {}
+        await resp.stream.listen((_) {}).cancel();
+      } catch (_) {
+      } finally {
+        client.close();
+      }
       if (good.length >= 3) break;
     }
     if (good.isEmpty) return r; // player still tries originals
