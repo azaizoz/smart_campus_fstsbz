@@ -191,7 +191,6 @@ class ProfHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: const ProfBottomNav(current: ProfTab.accueil),
       body: RefreshIndicator(
         color: p.petrol,
         onRefresh: () async {
@@ -853,7 +852,6 @@ class _ProfEmploiScreenState extends ConsumerState<ProfEmploiScreen> {
 
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: const ProfBottomNav(current: ProfTab.emploi),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -2268,7 +2266,6 @@ class ProfPlusScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: const ProfBottomNav(current: ProfTab.plus),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [

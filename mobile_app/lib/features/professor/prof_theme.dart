@@ -103,9 +103,13 @@ enum ProfTab { accueil, emploi, cours, classes, plus }
 /// Plus (unread badge on Plus). Flat, thin top border — deliberately
 /// unlike the student raised pink button.
 class ProfBottomNav extends ConsumerWidget {
-  const ProfBottomNav({super.key, required this.current});
+  const ProfBottomNav({super.key, required this.current, this.onTab});
 
   final ProfTab current;
+
+  /// Tab switch handler from the persistent shell (accueil/emploi/
+  /// plus branches); null = plain route navigation.
+  final ValueChanged<ProfTab>? onTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -124,7 +128,13 @@ class ProfBottomNav extends ConsumerWidget {
       final color = active ? p.petrol : p.muted;
       return Expanded(
         child: InkWell(
-          onTap: () => context.go(route),
+          onTap: () {
+            if (onTab != null) {
+              onTab!(tab);
+            } else {
+              context.go(route);
+            }
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Column(

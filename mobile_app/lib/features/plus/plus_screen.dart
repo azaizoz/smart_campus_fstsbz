@@ -5,7 +5,6 @@ import '../../core/services/outbox.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/platform.dart';
 import '../widgets/home_widgets.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../auth/auth_provider.dart';
 import '../ftouri/ftouri_provider.dart';
 import '../notifications/notifications_provider.dart';
@@ -160,7 +159,6 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
     const tilePink = Color(0xFFF9DCEB);
 
     return Scaffold(
-      bottomNavigationBar: const AppBottomNav(current: AppTab.more),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
