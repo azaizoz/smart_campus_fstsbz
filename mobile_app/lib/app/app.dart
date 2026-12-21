@@ -21,6 +21,7 @@ import '../features/attendance/presence_provider.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/exams/exams_provider.dart';
 import '../features/pomodoro/pomodoro_provider.dart';
+import '../features/pomodoro/desktop_player.dart';
 import '../features/timetable/timetable_provider.dart';
 import '../features/widgets/home_widgets.dart';
 import '../l10n/app_localizations.dart';
@@ -227,27 +228,31 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                       if (path == '/login' || path == '/register') return child;
                       return ColoredBox(
                         color: Theme.of(context).scaffoldBackgroundColor,
-                        child: Row(
-                          children: [
-                            // Material: the sidebar sits outside the Navigator,
-                            // without it text inherits the debug underline style.
-                            Material(
-                              type: MaterialType.transparency,
-                              child: DesktopSidebar(
-                                currentPath: path,
-                                router: router,
-                              ),
-                            ),
-                            Expanded(
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 1600),
-                                  child: child,
+                        child: DesktopPlayerShell(
+                          currentPath: path,
+                          hideOnPomodoro: true,
+                          child: Row(
+                            children: [
+                              // Material: the sidebar sits outside the Navigator,
+                              // without it text inherits the debug underline style.
+                              Material(
+                                type: MaterialType.transparency,
+                                child: DesktopSidebar(
+                                  currentPath: path,
+                                  router: router,
                                 ),
                               ),
-                            ),
-                          ],
+                              Expanded(
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 1600),
+                                    child: child,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     },

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/config/app_config.dart';
+import '../core/platform.dart';
 import 'app_shell.dart';
 import '../core/contracts/models.dart';
 import '../features/attendance/qr_generator_screen.dart';
@@ -69,6 +70,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       } else if (loc == '/club-plus') {
         return '/plus';
       }
+      // Desktop has no camera/QR: the scanner route lands on the
+      // merged Présence page (code entry + lists). Android unchanged.
+      if (isDesktop && loc == '/attendance/scan') return '/presence';
       // Professor space is separate too: no student Notes / Ma présence /
       // AI compagnon / student widgets; students cannot open prof pages.
       final role = authState.profile?.role;

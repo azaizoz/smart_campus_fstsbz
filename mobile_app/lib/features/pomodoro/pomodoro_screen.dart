@@ -16,8 +16,11 @@ import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 import '../exams/exams_provider.dart';
 import '../matieres/matieres_provider.dart';
+import 'desktop_player.dart';
 import 'pomodoro_logic.dart';
 import 'pomodoro_provider.dart';
+
+part 'desktop_pomodoro.dart';
 
 /// Pomodoro + musique — 3 pages comme la preview validée :
 /// 1) Focus · ركّز  2) Musique · الموسيقى  3) Mes stats · تقدّمي
@@ -103,6 +106,30 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       _prof ? const Color(0xFF1D3542) : const Color(0xFF14506E);
   int _musicTab = 0; // 0 téléphone, 1 YouTube, 2 ambiance
   String _search = '';
+
+  // Desktop-only UI state (see desktop_pomodoro.dart).
+  final TextEditingController _taskController = TextEditingController();
+  String _tableSort = 'playlist'; // playlist|title|artist|album|duration
+  bool _tableSortAsc = true;
+
+  void _setPage(int page) => setState(() => _page = page);
+  void _setMusicTab(int tab) => setState(() => _musicTab = tab);
+  void _setSearch(String value) => setState(() => _search = value);
+  void _setYtSearch(String value) => setState(() {
+        _ytSearch = value;
+        _ytShowResults = false;
+      });
+  void _setTableSort(String key, {bool resetDirection = false}) {
+    setState(() {
+      if (resetDirection || _tableSort != key) {
+        _tableSort = key;
+        _tableSortAsc = true;
+      } else {
+        _tableSortAsc = !_tableSortAsc;
+      }
+    });
+  }
+
   String _ytSearch = '';
   List<YoutubeSearchResult> _ytResults = const [];
   bool _ytSearching = false;
@@ -241,6 +268,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
   @override
   void dispose() {
+    _taskController.dispose();
     _ytSyncTimer?.cancel();
     // Flush any pending list sync before leaving the screen.
     unawaited(_syncYtWithAccount(uid: _ytUid, local: _ytVideos));
@@ -685,6 +713,38 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         isAr ? 'شحال ركّزت ما تكذبش عليك' : 'Ton focus, sans te mentir'
       ),
     ];
+
+    // Desktop (>= 1100px window, desktop platforms only): true
+    // multi-column Focus/Musique + the fixed player bar pinned
+    // under the page. Android and narrow windows keep the exact
+    // mobile layout below.
+    if (isDesktopPlayerWidth(context)) {
+      return Scaffold(
+        backgroundColor: isDark ? _colBgDark : _colCream,
+        body: DesktopPlayerShell(
+          child: Column(
+            children: [
+              _desktopTopBar(isAr, isDark, titles[_page].$1),
+              Expanded(
+                child: IndexedStack(
+                  index: _page,
+                  children: [
+                    _desktopFocusPage(isAr, isDark, state),
+                    _desktopMusicPage(isAr, isDark, state),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1100),
+                        child: _statsPage(isAr, isDark, state),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: isDark ? _colBgDark : _colCream,
