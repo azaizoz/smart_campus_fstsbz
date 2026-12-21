@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BUNDLE=build/linux/x64/release/bundle
-if [ ! -x "$BUNDLE/mon_campus" ]; then
+if [ ! -x "$BUNDLE/mon_campus" ] && [ ! -x "$BUNDLE/mon_campus.bin" ]; then
   echo "No Linux bundle. Build first: flutter build linux --release" >&2
   exit 1
 fi
@@ -23,7 +23,11 @@ fi
 MPV_LIBS="libmpv.so.2.5.0 libmujs.so.0.1 liblua-5.1.so libvapoursynth.so.0 libvapoursynth.so.0.1.0 libvapoursynth-script.so.0 libvapoursynth-script.so.0.0.0 libXpresent.so.1 libXpresent.so.1.0.0"
 if [ ! -e /usr/lib64/libmpv.so.2.5.0 ] && [ -z "${LIBMPV_DIR:-}" ] && command -v dnf >/dev/null; then
   TMP_MPV="$(mktemp -d)"
-  (cd "$TMP_MPV" && timeout 180 dnf download --skip-unavailable --arch=x86_64 \
+  # -y + restricted repos: an unrelated repo (pgAdmin) once blocked
+  # this on an interactive GPG-key prompt and libmpv silently vanished.
+  (cd "$TMP_MPV" && timeout 180 dnf download -y --skip-unavailable --arch=x86_64 \
+      --disablerepo='*' \
+      --enablerepo=fedora,updates,rpmfusion-free,rpmfusion-free-updates \
       mpv-libs mujs compat-lua-libs vapoursynth-libs libXpresent >/dev/null 2>&1) || true
   mkdir -p "$TMP_MPV/x"
   for rpm in "$TMP_MPV"/*x86_64.rpm; do
@@ -44,30 +48,67 @@ for lib in $MPV_LIBS; do
 done
 if [ -e "$BUNDLE/lib/libmpv.so.2.5.0" ]; then
   ln -sf libmpv.so.2.5.0 "$BUNDLE/lib/libmpv.so.2"
+  # media_kit dlopens libmpv by name; provide every common spelling.
+  ln -sf libmpv.so.2 "$BUNDLE/lib/libmpv.so"
   echo "libmpv bundled into the tar.gz"
 else
-  echo "WARNING: libmpv not found here; target needs: sudo dnf install mpv-libs" >&2
+  # Hard fail: a tar.gz without libmpv = no music at all on stock
+  # Fedora. Never ship that silently again.
+  echo "GUARD FAIL: libmpv could not be bundled (dnf download failed?)" >&2
+  exit 1
 fi
 
-cat > "$BUNDLE/mon-campus.sh" <<'LAUNCH'
+# CRITICAL: media_kit dlopens "libmpv.so.2" by name. The bundled copy
+# in lib/ is only found when LD_LIBRARY_PATH points there, so launching
+# the ELF directly (desktop icon, file manager, ./mon_campus) silently
+# broke ALL music while ./mon-campus.sh worked. Fix permanently: the
+# real ELF becomes mon_campus.bin and mon_campus itself is the wrapper,
+# so EVERY launch path sets LD_LIBRARY_PATH. Idempotent on rerun: only
+# rename when mon_campus is still the ELF (magic bytes), never rename
+# the wrapper script over the real binary.
+if [ -x "$BUNDLE/mon_campus" ] && [ "$(head -c 4 "$BUNDLE/mon_campus" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then
+  mv -f "$BUNDLE/mon_campus" "$BUNDLE/mon_campus.bin"
+fi
+cat > "$BUNDLE/mon_campus" <<'WRAPPER'
 #!/bin/bash
-# Mon Campus Linux launcher (keeps bundled libmpv discoverable).
-DIR="$(cd "$(dirname "$0")" && pwd)"
+# Mon Campus Linux entry point: sets up bundled libmpv, then execs the
+# real binary. Launching this file directly is fully supported.
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 export LD_LIBRARY_PATH="$DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # mpv file cache needs a writable cache dir (mkv: Failed to create file cache)
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache/mon-campus}"
 mkdir -p "$XDG_CACHE_HOME/mpv" 2>/dev/null || true
+exec "$DIR/mon_campus.bin" "$@"
+WRAPPER
+chmod +x "$BUNDLE/mon_campus" "$BUNDLE/mon_campus.bin"
+
+cat > "$BUNDLE/mon-campus.sh" <<'LAUNCH'
+#!/bin/bash
+# Mon Campus Linux launcher (keeps bundled libmpv discoverable).
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 exec "$DIR/mon_campus" "$@"
 LAUNCH
 chmod +x "$BUNDLE/mon-campus.sh"
+
+# Guard: never ship a bundle where direct launch loses libmpv again.
+[ -x "$BUNDLE/mon_campus.bin" ] || { echo "GUARD FAIL: mon_campus.bin missing" >&2; exit 1; }
+[ "$(head -c 4 "$BUNDLE/mon_campus.bin" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ] || { echo "GUARD FAIL: mon_campus.bin is not the ELF" >&2; exit 1; }
+head -1 "$BUNDLE/mon_campus" | grep -q '^#!/bin/bash' || { echo "GUARD FAIL: mon_campus is not the wrapper" >&2; exit 1; }
+grep -q 'LD_LIBRARY_PATH' "$BUNDLE/mon_campus" || { echo "GUARD FAIL: wrapper lacks LD_LIBRARY_PATH" >&2; exit 1; }
+grep -q 'mon_campus.bin' "$BUNDLE/mon_campus" || { echo "GUARD FAIL: wrapper does not exec mon_campus.bin" >&2; exit 1; }
+if [ -e "$BUNDLE/lib/libmpv.so.2.5.0" ]; then
+  [ -e "$BUNDLE/lib/libmpv.so.2" ] || { echo "GUARD FAIL: libmpv.so.2 symlink missing" >&2; exit 1; }
+  [ -e "$BUNDLE/lib/libmpv.so" ] || { echo "GUARD FAIL: libmpv.so symlink missing" >&2; exit 1; }
+fi
+echo "GUARD OK: mon_campus wrapper + mon_campus.bin + libmpv symlinks"
 
 cat > "$BUNDLE/README-LINUX.txt" <<'README'
 Mon Campus — Linux (Fedora) v1
 ==============================
 
 Lancer / تشغيل :
-  ./mon-campus.sh
-  ./mon-campus.sh /timetable     (ouvrir directement un écran)
+  ./mon_campus            (ou ./mon-campus.sh, équivalent)
+  ./mon_campus /timetable (ouvrir directement un écran)
 
 Prérequis système (une fois) :
   sudo dnf install mpv-libs      (audio musique/YouTube/ambiance;
