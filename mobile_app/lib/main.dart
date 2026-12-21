@@ -52,6 +52,7 @@ Future<void> main(List<String> args) async {
       } catch (_) {}
       final exeDir = File(Platform.resolvedExecutable).parent.path;
       final bundledMpv = File('$exeDir/lib/libmpv.so.2');
+      JustAudioMediaKit.bufferSize = 4 * 1024 * 1024;
       JustAudioMediaKit.ensureInitialized(
         linux: isLinuxDesktop,
         windows: isWindowsDesktop,

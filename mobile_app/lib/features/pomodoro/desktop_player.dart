@@ -940,11 +940,17 @@ class _DesktopFullscreenPlayerState
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final showQueue = constraints.maxWidth >= 980;
                 final queueWidth = constraints.maxWidth >= 1280 ? 360.0 : 310.0;
-                final discSize = math.min(
-                    400.0,
-                    math.min(constraints.maxHeight * 0.46,
-                        constraints.maxWidth - queueWidth - 160));
+                final discSize = math.max(
+                    120.0,
+                    math.min(
+                        400.0,
+                        math.min(
+                            constraints.maxHeight * 0.42,
+                            constraints.maxWidth -
+                                (showQueue ? queueWidth : 0) -
+                                160)));
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1092,26 +1098,27 @@ class _DesktopFullscreenPlayerState
                         ),
                       ),
                     ),
-                    Container(
-                      width: queueWidth,
-                      margin: const EdgeInsets.fromLTRB(0, 18, 18, 18),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.38),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.16)),
+                    if (showQueue)
+                      Container(
+                        width: queueWidth,
+                        margin: const EdgeInsets.fromLTRB(0, 18, 18, 18),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.38),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.16)),
+                        ),
+                        child: DesktopQueuePanel(
+                          dark: true,
+                          tracks: state.queue,
+                          currentIndex: state.queueIndex,
+                          onPlay: notifier.playQueueIndex,
+                          onReorder: notifier.reorderQueue,
+                          subtitle: isAr
+                              ? 'اسحب ≡ باش تبدّل الترتيب'
+                              : 'Glisse ≡ pour réordonner',
+                        ),
                       ),
-                      child: DesktopQueuePanel(
-                        dark: true,
-                        tracks: state.queue,
-                        currentIndex: state.queueIndex,
-                        onPlay: notifier.playQueueIndex,
-                        onReorder: notifier.reorderQueue,
-                        subtitle: isAr
-                            ? 'اسحب ≡ باش تبدّل الترتيب'
-                            : 'Glisse ≡ pour réordonner',
-                      ),
-                    ),
                   ],
                 );
               },
