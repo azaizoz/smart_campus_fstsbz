@@ -39,6 +39,7 @@ dependencies:
   # Fedora: mpv-libs); inert on Android.
   just_audio_media_kit: ^2.1.0
   media_kit_libs_linux: ^1.2.1
+  media_kit_libs_windows_audio: any
   flutter_local_notifications: ^21.0.0
   timezone: ^0.11.2
   audio_service: ^0.18.19

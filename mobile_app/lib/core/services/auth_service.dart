@@ -30,7 +30,7 @@ class AuthException implements Exception {
 /// answers. No unofficial Firebase package is involved.
 abstract class AuthService {
   static final AuthService instance =
-      isLinuxDesktop ? RestAuthService() : FirebaseAuthService();
+      isDesktop ? RestAuthService() : FirebaseAuthService();
 
   /// Loads any persisted session (Linux refresh token). No-op on
   /// Android, where FirebaseAuth restores its own session.
@@ -104,6 +104,10 @@ class _SecretStore {
   static const _account = 'session';
 
   static File get _fallbackFile {
+    if (Platform.isWindows) {
+      final appData = Platform.environment['APPDATA'] ?? '.';
+      return File('$appData\\MonCampus\\session.json');
+    }
     final configHome = Platform.environment['XDG_CONFIG_HOME'];
     final home = Platform.environment['HOME'] ?? '.';
     final base = (configHome != null && configHome.isNotEmpty)
@@ -160,9 +164,9 @@ class _SecretStore {
     // Fallback: ~/.config/mon-campus/session.json, 0700 dir / 0600 file.
     final file = _fallbackFile;
     await file.parent.create(recursive: true);
-    await Process.run('chmod', ['700', file.parent.path]);
+    if (!Platform.isWindows) await Process.run('chmod', ['700', file.parent.path]);
     await file.writeAsString(value, flush: true);
-    await Process.run('chmod', ['600', file.path]);
+    if (!Platform.isWindows) await Process.run('chmod', ['600', file.path]);
   }
 
   static Future<void> clear() async {

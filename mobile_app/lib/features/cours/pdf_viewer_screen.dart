@@ -42,7 +42,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   @override
   void initState() {
     super.initState();
-    if (!isLinuxDesktop) {
+    if (!isDesktop) {
       _controller = PdfControllerPinch(
         document: PdfDocument.openFile(widget.filePath),
       );
@@ -113,7 +113,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
           ],
         ),
         actions: [
-          if (isLinuxDesktop)
+          if (isDesktop)
             IconButton(
               tooltip:
                   isAr ? 'حل في قارئ الـ PC' : 'Ouvrir dans le lecteur du PC',
@@ -135,7 +135,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
             ),
         ],
       ),
-      body: isLinuxDesktop
+      body: isDesktop
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

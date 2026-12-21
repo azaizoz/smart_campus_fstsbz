@@ -89,7 +89,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
   @override
   void dispose() {
-    if (!isLinuxDesktop) {
+    if (!isDesktop) {
       _tts.stop();
       _speech.cancel();
     }
@@ -124,7 +124,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _applyVoice(String language) async {
-    if (isLinuxDesktop) return; // flutter_tts has no Linux voice
+    if (isDesktop) return; // flutter_tts has no Linux voice
     // flutter_tts rate: 0.5 ≈ normal speed on Android.
     await _tts.setSpeechRate(_speed * 0.5);
     if (language == 'fr') {
@@ -151,7 +151,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _speak(int index, String text, {int from = 0}) async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       // No TTS on Linux v1: say so instead of a dead button.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -177,7 +177,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _pause() async {
-    if (isLinuxDesktop) return;
+    if (isDesktop) return;
     // No true pause/resume in flutter_tts: stop and remember where
     // the reading was; resume speaks the rest of the message.
     await _tts.stop();
@@ -193,7 +193,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _stopSpeech() async {
-    if (isLinuxDesktop) return;
+    if (isDesktop) return;
     await _tts.stop();
     _onSpeechDone();
   }
@@ -543,10 +543,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                                     ? 'نسمع فيك... احكي'
                                     : "Je t'écoute... parle")
                                 : (isAr
-                                    ? (isLinuxDesktop
+                                    ? (isDesktop
                                         ? 'اكتب سؤالك...'
                                         : 'اكتب سؤالك ولا احكي بالميكرو...')
-                                    : (isLinuxDesktop
+                                    : (isDesktop
                                         ? 'Écris ta question...'
                                         : 'Écris ou parle au micro...')),
                             border: InputBorder.none,
@@ -557,7 +557,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                       ),
                     ),
                   ),
-                  if (!isLinuxDesktop) ...[
+                  if (!isDesktop) ...[
                     const SizedBox(width: 8),
                     Material(
                       color: _listening

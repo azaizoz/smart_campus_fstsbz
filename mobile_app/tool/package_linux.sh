@@ -54,6 +54,9 @@ cat > "$BUNDLE/mon-campus.sh" <<'LAUNCH'
 # Mon Campus Linux launcher (keeps bundled libmpv discoverable).
 DIR="$(cd "$(dirname "$0")" && pwd)"
 export LD_LIBRARY_PATH="$DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# mpv file cache needs a writable cache dir (mkv: Failed to create file cache)
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache/mon-campus}"
+mkdir -p "$XDG_CACHE_HOME/mpv" 2>/dev/null || true
 exec "$DIR/mon_campus" "$@"
 LAUNCH
 chmod +x "$BUNDLE/mon-campus.sh"

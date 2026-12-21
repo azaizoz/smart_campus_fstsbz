@@ -30,6 +30,27 @@ export 'youtube_audio.dart'
         YoutubeAudioError,
         youtubeAudioErrorMessage;
 
+/// One session task shown in the desktop Focus column. Stored
+/// locally, scoped to the account like the stats (no server sync).
+class FocusTask {
+  final String id;
+  final String title;
+  final bool done;
+
+  const FocusTask({required this.id, required this.title, this.done = false});
+
+  FocusTask copyWith({bool? done}) =>
+      FocusTask(id: id, title: title, done: done ?? this.done);
+
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'done': done};
+
+  factory FocusTask.fromJson(Map<String, dynamic> json) => FocusTask(
+        id: json['id']?.toString() ?? '',
+        title: json['title']?.toString() ?? '',
+        done: json['done'] == true,
+      );
+}
+
 class PomodoroState {
   final bool loaded;
   final PomodoroPhase phase;
@@ -78,6 +99,14 @@ class PomodoroState {
   /// Friendly message for the UI (never a raw error).
   final String? message;
 
+  /// Active playback queue (local playlist copy or the YouTube list
+  /// being played), in play order. Empty until a track is started.
+  final List<MusicTrack> queue;
+  final int? queueIndex;
+
+  /// Session tasks (desktop Focus column), account-scoped locally.
+  final List<FocusTask> tasks;
+
   const PomodoroState({
     this.loaded = false,
     this.phase = PomodoroPhase.focus,
@@ -109,6 +138,9 @@ class PomodoroState {
     this.ambientPlaying = false,
     this.ambientVolume = 0.6,
     this.message,
+    this.queue = const [],
+    this.queueIndex,
+    this.tasks = const [],
   });
 
   double get progress =>
@@ -169,6 +201,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   String? _ambientKind;
   double _ambientVolume = 0.6;
   String? _message;
+  List<FocusTask> _tasks = [];
 
   /// Media-session handler created in main(); null only if the
   /// platform refused it, then music plays in-app without the
@@ -200,6 +233,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   static const _kMatiere = 'pomodoro_matiere'; // base, uid-scoped at use
   static const _kPlaylist = 'pomodoro_playlist'; // base, uid-scoped at use
   static const _kPrefs = 'pomodoro_prefs'; // base, uid-scoped at use
+  static const _kTasks = 'pomodoro_tasks'; // base, uid-scoped at use
   static const _musicChannel =
       MethodChannel('tn.fstsbz.moncampus/music_library');
 
@@ -332,6 +366,14 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         _musicFolderPath = map['musicFolderPath'] as String?;
         if (_libraryAsked) _libraryStatus = MusicLibraryStatus.denied;
       }
+      final tasksJson = await UserScope.readMigrating(prefs, _kTasks, _uid);
+      if (tasksJson != null) {
+        _tasks = (jsonDecode(tasksJson) as List)
+            .whereType<Map<String, dynamic>>()
+            .map(FocusTask.fromJson)
+            .where((t) => t.id.isNotEmpty && t.title.isNotEmpty)
+            .toList();
+      }
       _rebuildPlaylist();
       _syncMediaModes();
       await _musicPlayer.setVolume(_musicVolume);
@@ -375,6 +417,8 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       // MediaStore, the manual order (keys) keeps their arrangement.
       await prefs.setString(await _scoped(prefs, _kPlaylist),
           jsonEncode(_pickedTracks.map((t) => t.toJson()).toList()));
+      await prefs.setString(await _scoped(prefs, _kTasks),
+          jsonEncode(_tasks.map((t) => t.toJson()).toList()));
       await prefs.setString(
           await _scoped(prefs, _kPrefs),
           jsonEncode({
@@ -470,6 +514,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       ambientPlaying: _ambientPlayer.playing,
       ambientVolume: _ambientVolume,
       message: _message,
+      queue: List.unmodifiable(_queue),
+      queueIndex: _queueIndex,
+      tasks: List.unmodifiable(_tasks),
     );
     _syncFocusWidget();
   }
@@ -602,7 +649,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _ensureNotificationPermission() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       _exactAlarmGranted = true; // libnotify needs no permission
       return;
     }
@@ -620,7 +667,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   /// Opens the system exact-alarm settings (student action from UI).
   Future<void> requestExactAlarmPermission() async {
-    if (isLinuxDesktop) return;
+    if (isDesktop) return;
     try {
       await _ensureNotifications();
       final android = _notifications.resolvePlatformSpecificImplementation<
@@ -665,7 +712,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
                 : 'Nouveau cycle, on se concentre 💪',
           ),
       };
-      if (isLinuxDesktop) {
+      if (isDesktop) {
         // flutter_local_notifications has no zonedSchedule on Linux:
         // an in-app timer fires the libnotify notification at the
         // phase end (the app is open on desktop anyway).
@@ -757,7 +804,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _loadPhoneLibraryIfGranted() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       final folder = _musicFolderPath;
       if (folder != null && folder.isNotEmpty) {
         await _scanMusicFolder(folder);
@@ -831,7 +878,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> requestPhoneLibrary() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       try {
         final folder = await FilePicker.platform.getDirectoryPath(
           dialogTitle:
@@ -887,7 +934,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> refreshPhoneLibrary() async {
-    if (isLinuxDesktop) {
+    if (isDesktop) {
       final folder = _musicFolderPath;
       if (folder == null || folder.isEmpty) {
         await requestPhoneLibrary();
@@ -1133,6 +1180,86 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     await _playQueueAt(index);
   }
 
+  /// Plays the active queue entry [index] (queue panel tap).
+  Future<void> playQueueIndex(int index) async {
+    if (index < 0 || index >= _queue.length) return;
+    if (index == _queueIndex && _currentTrack != null) {
+      await toggleMusic();
+      return;
+    }
+    await _playQueueAt(index);
+  }
+
+  /// Drag-drop reorder of the active queue. For a local queue the
+  /// new order becomes the manual playlist order (persisted, like
+  /// [reorderTrack]); a YouTube queue is session-only and never
+  /// rewrites the student's saved YouTube list.
+  void reorderQueue(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _queue.length) return;
+    // onReorderItem already adjusts newIndex for the removed item.
+    final target = newIndex.clamp(0, _queue.length - 1);
+    if (target == oldIndex) return;
+    final currentKey = _currentTrack?.key;
+    final moved = _queue.removeAt(oldIndex);
+    _queue.insert(target, moved);
+    _queueIndex = currentKey == null
+        ? null
+        : _queue.indexWhere((t) => t.key == currentKey);
+    if (_queueIndex != null && _queueIndex! < 0) _queueIndex = null;
+    final isLocalQueue = _queue.every((t) => !t.isYoutube) &&
+        _queue.length == _playlist.length &&
+        _queue
+            .map((t) => t.key)
+            .toSet()
+            .containsAll(_playlist.map((t) => t.key));
+    if (isLocalQueue) {
+      _playlist = List.of(_queue);
+      _manualOrder = _playlist.map((t) => t.key).toList();
+      _sortMode = MusicSortMode.manual;
+      _currentTrackIndex = currentKey == null
+          ? null
+          : _playlist.indexWhere((t) => t.key == currentKey);
+      _persist();
+    }
+    _emit();
+  }
+
+  // ------------------------------------------------------------------
+  // Session tasks (desktop Focus column)
+  // ------------------------------------------------------------------
+
+  void addTask(String title) {
+    final name = title.trim();
+    if (name.isEmpty) return;
+    _tasks = [
+      ..._tasks,
+      FocusTask(
+          id: DateTime.now().microsecondsSinceEpoch.toString(), title: name),
+    ];
+    _persist();
+    _emit();
+  }
+
+  void toggleTask(String id) {
+    _tasks = [
+      for (final t in _tasks) t.id == id ? t.copyWith(done: !t.done) : t,
+    ];
+    _persist();
+    _emit();
+  }
+
+  void removeTask(String id) {
+    _tasks = _tasks.where((t) => t.id != id).toList();
+    _persist();
+    _emit();
+  }
+
+  void clearDoneTasks() {
+    _tasks = _tasks.where((t) => !t.done).toList();
+    _persist();
+    _emit();
+  }
+
   /// Real YouTube search (no API key), for the Musique tab.
   Future<List<YoutubeSearchResult>> searchYouTube(String query) =>
       _youtube.search(query);
@@ -1208,7 +1335,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           for (final url in resolved.urls) {
             try {
               await _musicPlayer
-                  .setAudioSource(AudioSource.uri(url))
+                  .setAudioSource(AudioSource.uri(url, headers: youtubePlaybackHeaders))
                   .timeout(const Duration(seconds: 25));
               loaded = true;
               break;

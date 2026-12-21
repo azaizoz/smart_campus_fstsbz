@@ -326,7 +326,7 @@ class _PlusScreenState extends ConsumerState<PlusScreen> {
                       label: 'Focus / تركيز',
                       onTap: () => context.push('/pomodoro'),
                     ),
-                  if (!isLinuxDesktop)
+                  if (!isDesktop)
                     menuRow(
                     icon: Icons.widgets_outlined,
                     tileColor: tileYellow,

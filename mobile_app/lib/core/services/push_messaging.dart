@@ -13,7 +13,7 @@ bool _pushMessagingStarted = false;
 Future<void> registerPushToken(Ref ref, ApiClient api) async {
   // FCM has no Linux implementation: the notifications inbox is
   // refreshed on open / resume / light polling instead (app.dart).
-  if (isLinuxDesktop) return;
+  if (isDesktop) return;
   try {
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission(alert: true, badge: true, sound: true);

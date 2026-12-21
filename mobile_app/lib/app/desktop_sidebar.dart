@@ -10,9 +10,10 @@ import '../features/notifications/notifications_provider.dart';
 /// cream/ink in light, dark surface in dark, teal active in light,
 /// lime active in dark. Role navigation mirrors the mobile shells:
 /// student, professor and club_admin each keep their own space.
-/// The mobile centre QR button does not exist here: students get a
-/// « Présence (code) » entry (manual code), professors keep the QR
-/// button on their class cards (full-screen QR).
+/// The mobile centre QR button does not exist here: students get the
+/// merged « Présence » page (manual code + par matière + dernières
+/// séances, no QR), professors keep the QR button on their class
+/// cards (full-screen QR).
 class DesktopSidebar extends ConsumerWidget {
   const DesktopSidebar({
     super.key,
@@ -99,13 +100,7 @@ class DesktopSidebar extends ConsumerWidget {
             '/calculator',
             0
           ),
-          (
-            Icons.qr_code_2_outlined,
-            'Présence (code)',
-            'الحضور (كود)',
-            '/attendance/scan',
-            0
-          ),
+          (Icons.fact_check_outlined, 'Présence', 'الحضور', '/presence', 0),
           (Icons.grid_view_rounded, 'Plus', 'المزيد', '/plus', 0),
         ],
     };

@@ -15,7 +15,7 @@ MusicAudioHandler? musicAudioHandler;
 Future<MusicAudioHandler?> initMusicAudioHandler() async {
   // No Android media session on Linux: in-app controls only
   // (MPRIS/KDE controls are a possible v2).
-  if (isLinuxDesktop) return null;
+  if (isDesktop) return null;
   if (musicAudioHandler != null) return musicAudioHandler;
   try {
     musicAudioHandler = await AudioService.init<MusicAudioHandler>(

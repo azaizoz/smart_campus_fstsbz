@@ -10,6 +10,16 @@ import 'music_logic.dart';
 /// Why a YouTube track could not be resolved/played. The UI maps
 /// these to friendly FR/AR messages — raw exception text is never
 /// shown to the student.
+/// Headers every googlevideo playback request must carry. Without a
+/// browser-like User-Agent, ExoPlayer/mpv default agents get 403/503
+/// from googlevideo intermittently (root cause of 'sometimes fails'
+/// on Android + Linux + Windows while extraction itself succeeded).
+const youtubePlaybackHeaders = <String, String>{
+  'User-Agent':
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+  'Accept': '*/*',
+};
+
 enum YoutubeAudioError {
   noConnection,
   unavailable, // private / removed / age-restricted / purchase
@@ -504,6 +514,27 @@ class YoutubeAudioService {
     return null;
   }
 
+  /// Preflight: range-check candidates, working ones first, dead
+  /// (403/503 host) dropped. Extraction succeeding is not enough.
+  Future<YoutubeResolvedAudio> _validated(YoutubeResolvedAudio r) async {
+    final good = <Uri>[];
+    for (final u in r.urls.take(6)) {
+      try {
+        final resp = await http.get(u, headers: {
+          ...youtubePlaybackHeaders,
+          'Range': 'bytes=0-1023',
+        }).timeout(const Duration(seconds: 12));
+        if (resp.statusCode == 200 || resp.statusCode == 206) good.add(u);
+      } catch (_) {}
+      if (good.length >= 3) break;
+    }
+    if (good.isEmpty) return r; // player still tries originals
+    return YoutubeResolvedAudio(
+      videoId: r.videoId, title: r.title, channel: r.channel,
+      duration: r.duration, thumbnailUrl: r.thumbnailUrl,
+      streamUrl: good.first, candidateUrls: good, expiresAt: r.expiresAt);
+  }
+
   Future<YoutubeResolvedAudio> resolve(String videoId,
       {bool forceRefresh = false, int attempt = 0}) async {
     if (parseYouTubeVideoId(videoId) != videoId) {
@@ -521,8 +552,9 @@ class YoutubeAudioService {
       try {
         final resolved = await _resolveInnertube(videoId, i);
         if (resolved != null) {
-          _cache[videoId] = resolved;
-          return resolved;
+          final v = await _validated(resolved);
+          _cache[videoId] = v;
+          return v;
         }
       } on YoutubeAudioException {
         rethrow;
