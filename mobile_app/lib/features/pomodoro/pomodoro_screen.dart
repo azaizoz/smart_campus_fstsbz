@@ -1,4 +1,5 @@
 import '../../core/platform.dart';
+import '../../core/responsive.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -694,9 +695,21 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             child: IndexedStack(
               index: _page,
               children: [
-                _focusPage(isAr, isDark, state),
+                // Timer/stats read best in a centred column even on
+                // wide windows; Musique uses the full width.
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: _focusPage(isAr, isDark, state),
+                  ),
+                ),
                 _musicPage(isAr, isDark, state),
-                _statsPage(isAr, isDark, state),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: _statsPage(isAr, isDark, state),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1315,90 +1328,120 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     ];
     // Fixed tabs on top; the tab content fills the rest of the page
     // so the song list scrolls in its own area and the player card
-    // stays visible at the bottom (preview musique-player-fixe).
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      child: Column(
+    // stays visible (preview musique-player-fixe). On wide desktop
+    // windows the player moves beside the list instead of below it.
+    final tabBar = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? _colDarkSurface : _colPanelAlt,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border(isDark)),
+      ),
+      child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: isDark ? _colDarkSurface : _colPanelAlt,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _border(isDark)),
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < 3; i++)
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => setState(() => _musicTab = i),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: _musicTab == i
-                              ? _card(isDark)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                          border: _musicTab == i
-                              ? Border.all(color: _colTeal, width: 1.4)
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Text(tabs[i].$1,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: _musicTab == i
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                      color: _musicTab == i
-                                          ? (isDark ? _colCream : _colTeal)
-                                          : _colMuted)),
-                            ),
-                            if (tabs[i].$2 != null) ...[
-                              SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: _colTeal,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text('${tabs[i].$2}',
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+          for (var i = 0; i < 3; i++)
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _musicTab = i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: _musicTab == i ? _card(isDark) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    border: _musicTab == i
+                        ? Border.all(color: _colTeal, width: 1.4)
+                        : null,
                   ),
-              ],
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(tabs[i].$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: _musicTab == i
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: _musicTab == i
+                                    ? (isDark ? _colCream : _colTeal)
+                                    : _colMuted)),
+                      ),
+                      if (tabs[i].$2 != null) ...[
+                        SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: _colTeal,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text('${tabs[i].$2}',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-          SizedBox(height: 8),
-          // Only the list area swaps between tabs; the player card
-          // below stays pinned, immobile, same size on all three.
-          Expanded(
-            child: _musicTab == 0
-                ? _phoneMusic(isAr, isDark, state)
-                : _musicTab == 1
-                    ? _youtube(isAr, isDark)
-                    : _ambiance(isAr, isDark, state),
-          ),
-          SizedBox(height: 6),
-          _playerCard(isAr, isDark, state),
         ],
       ),
+    );
+    // Only the list area swaps between tabs; the player card stays
+    // pinned, immobile, same size on all three.
+    final listArea = _musicTab == 0
+        ? _phoneMusic(isAr, isDark, state)
+        : _musicTab == 1
+            ? _youtube(isAr, isDark)
+            : _ambiance(isAr, isDark, state);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (isWideWidth(constraints.maxWidth)) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      tabBar,
+                      const SizedBox(height: 10),
+                      Expanded(child: listArea),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 20),
+                SizedBox(
+                  width: 400,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [_playerCard(isAr, isDark, state)],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            children: [
+              tabBar,
+              const SizedBox(height: 8),
+              Expanded(child: listArea),
+              const SizedBox(height: 6),
+              _playerCard(isAr, isDark, state),
+            ],
+          ),
+        );
+      },
     );
   }
 

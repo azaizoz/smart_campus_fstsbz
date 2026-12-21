@@ -242,7 +242,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                               child: Center(
                                 child: ConstrainedBox(
                                   constraints:
-                                      const BoxConstraints(maxWidth: 1150),
+                                      const BoxConstraints(maxWidth: 1600),
                                   child: child,
                                 ),
                               ),

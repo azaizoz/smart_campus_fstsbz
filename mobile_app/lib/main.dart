@@ -1,3 +1,5 @@
+import 'dart:io' show File, Platform;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -38,7 +40,17 @@ Future<void> main(List<String> args) async {
     // AuthService), notifications use the in-app inbox, and
     // just_audio runs on libmpv via just_audio_media_kit.
     try {
-      JustAudioMediaKit.ensureInitialized(linux: true, windows: false);
+      // Prefer the libmpv bundled next to the executable (package_linux.sh
+      // ships it in lib/): Fedora does not install libmpv by default, and
+      // media_kit_libs_linux bundles nothing, so without this music and
+      // YouTube silently fail on a stock Fedora.
+      final exeDir = File(Platform.resolvedExecutable).parent.path;
+      final bundledMpv = File('$exeDir/lib/libmpv.so.2');
+      JustAudioMediaKit.ensureInitialized(
+        linux: true,
+        windows: false,
+        libmpv: bundledMpv.existsSync() ? bundledMpv.path : null,
+      );
     } catch (_) {
       // libmpv missing (Fedora: sudo dnf install mpv-libs). Never
       // block startup for music: timer/inbox/etc. keep working.
