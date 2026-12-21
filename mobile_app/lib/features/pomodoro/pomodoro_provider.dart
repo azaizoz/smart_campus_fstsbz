@@ -1208,7 +1208,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           for (final url in resolved.urls) {
             try {
               await _musicPlayer
-                  .setAudioSource(AudioSource.uri(url))
+                  .setAudioSource(AudioSource.uri(url, headers: youtubePlaybackHeaders))
                   .timeout(const Duration(seconds: 25));
               loaded = true;
               break;
