@@ -28,6 +28,7 @@ import 'desktop_sidebar.dart';
 import 'router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
+import '../core/widgets/app_animations.dart';
 
 class MonCampusApp extends ConsumerStatefulWidget {
   const MonCampusApp({super.key});
@@ -42,6 +43,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
   Timer? _syncDebounce;
   Timer? _inboxPoll;
   String? _pendingWidgetRoute;
+  bool _splashDone = false;
 
   @override
   void initState() {
@@ -184,69 +186,85 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     final themeMode = ref.watch(themeModeProvider);
     final isAuthenticated = ref.watch(authProvider).isAuthenticated;
 
-    return MaterialApp.router(
-      title: 'Mon Campus',
-      debugShowCheckedModeBanner: false,
-      locale: locale,
-      supportedLocales: const [
-        Locale('fr'),
-        Locale('ar'),
-      ],
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: themeMode,
-      routerConfig: router,
-      // Desktop layout: sidebar at >= 820px wide (role navigation,
-      // profile + logout at the bottom), mobile layout below.
-      // Content keeps a readable max width on wide windows.
-      builder: (context, child) {
-        if (child == null) return const SizedBox.shrink();
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            if (!isAuthenticated || constraints.maxWidth < 820) {
-              return child;
-            }
-            return ListenableBuilder(
-              listenable: router.routerDelegate,
-              builder: (context, _) {
-                final path =
-                    router.routerDelegate.currentConfiguration.uri.path;
-                if (path == '/login' || path == '/register') return child;
-                return ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: Row(
-                    children: [
-                      // Material: the sidebar sits outside the Navigator,
-                      // without it text inherits the debug underline style.
-                      Material(
-                        type: MaterialType.transparency,
-                        child: DesktopSidebar(
-                          currentPath: path,
-                          router: router,
+    return Stack(
+      children: [
+        RepaintBoundary(
+          key: ThemeReveal.boundaryKey,
+          child: MaterialApp.router(
+            title: 'Mon Campus',
+            debugShowCheckedModeBanner: false,
+            locale: locale,
+            supportedLocales: const [
+              Locale('fr'),
+              Locale('ar'),
+            ],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            routerConfig: router,
+            // Desktop layout: sidebar at >= 820px wide (role navigation,
+            // profile + logout at the bottom), mobile layout below.
+            // Content keeps a readable max width on wide windows.
+            builder: (context, child) {
+              if (child == null) return const SizedBox.shrink();
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  if (!isAuthenticated || constraints.maxWidth < 820) {
+                    return child;
+                  }
+                  return ListenableBuilder(
+                    listenable: router.routerDelegate,
+                    builder: (context, _) {
+                      final path =
+                          router.routerDelegate.currentConfiguration.uri.path;
+                      if (path == '/login' || path == '/register') return child;
+                      return ColoredBox(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: Row(
+                          children: [
+                            // Material: the sidebar sits outside the Navigator,
+                            // without it text inherits the debug underline style.
+                            Material(
+                              type: MaterialType.transparency,
+                              child: DesktopSidebar(
+                                currentPath: path,
+                                router: router,
+                              ),
+                            ),
+                            Expanded(
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 1150),
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1150),
-                            child: child,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        if (!_splashDone)
+          Positioned.fill(
+            child: SplashOverlay(
+              onDone: () {
+                if (mounted) setState(() => _splashDone = true);
               },
-            );
-          },
-        );
-      },
+            ),
+          ),
+      ],
     );
   }
 }

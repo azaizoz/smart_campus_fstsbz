@@ -182,6 +182,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           return PdfViewerScreen(
             filePath: extra?['path'] ?? '',
             title: extra?['title'] ?? 'Cours',
+            heroId: extra?['id'] ?? '',
           );
         },
       ),

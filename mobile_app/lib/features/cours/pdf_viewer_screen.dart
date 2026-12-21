@@ -20,10 +20,14 @@ class PdfViewerScreen extends ConsumerStatefulWidget {
     super.key,
     required this.filePath,
     required this.title,
+    this.heroId = '',
   });
 
   final String filePath;
   final String title;
+
+  /// Hero tag shared with the cours card tile (plan 19).
+  final String heroId;
 
   @override
   ConsumerState<PdfViewerScreen> createState() => _PdfViewerScreenState();
@@ -81,10 +85,32 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Row(
+          children: [
+            if (widget.heroId.isNotEmpty) ...[
+              Hero(
+                tag: 'cours-pdf-${widget.heroId}',
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9DCEB),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.picture_as_pdf,
+                      color: AppColors.pink, size: 20),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
         actions: [
           if (isLinuxDesktop)

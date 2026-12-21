@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_provider.dart';
+import '../../core/widgets/app_animations.dart';
 import 'reminders_provider.dart';
 
 class RemindersScreen extends ConsumerStatefulWidget {
@@ -25,7 +26,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   }
 
   void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   @override

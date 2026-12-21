@@ -6,6 +6,7 @@ import '../../core/contracts/models.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/load_error_view.dart';
+import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import 'club_widgets.dart';
 import 'clubs_provider.dart';
@@ -46,8 +47,7 @@ class ClubDetailScreen extends ConsumerWidget {
     final isOwn = profile?.clubId == c.id;
     final canJoin = profile?.role == 'student' || profile?.role == 'professor';
 
-    void snack(String msg) => ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    void snack(String msg) => showAppToast(context, msg);
 
     Future<void> openExternal(String url) async {
       if (!ref.read(connectivityProvider)) {
@@ -120,7 +120,10 @@ class ClubDetailScreen extends ConsumerWidget {
                             color: isDark ? AppColors.ink : AppColors.cream,
                             width: 4),
                       ),
-                      child: clubProfileAvatar(c, size: 84),
+                      child: Hero(
+                        tag: 'club-avatar-${c.id}',
+                        child: clubProfileAvatar(c, size: 84),
+                      ),
                     ),
                   ),
                   Transform.translate(

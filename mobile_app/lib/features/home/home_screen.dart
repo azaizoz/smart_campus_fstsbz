@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../../core/widgets/app_animations.dart';
 import '../../l10n/app_localizations.dart';
 import '../announcements/announcements_provider.dart';
 import '../chatbot/chatbot_provider.dart';
@@ -416,15 +417,12 @@ class AccueilScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: next.progress,
-              minHeight: 7,
-              backgroundColor:
-                  isDark ? const Color(0xFF3A3542) : const Color(0xFFDCE9F2),
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.pink),
-            ),
+          AnimatedProgress(
+            value: next.progress,
+            minHeight: 7,
+            backgroundColor:
+                isDark ? const Color(0xFF3A3542) : const Color(0xFFDCE9F2),
+            color: AppColors.pink,
           ),
         ],
       ),
@@ -673,7 +671,10 @@ class AccueilScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _nextCourseCard(context, isAr, next),
+                      FadeSlideIn(
+                        blur: true,
+                        child: _nextCourseCard(context, isAr, next),
+                      ),
                       if (role == 'student') ...[
                         const SizedBox(height: 16),
                         _briefingEntry(context, ref, isAr, isDark),
