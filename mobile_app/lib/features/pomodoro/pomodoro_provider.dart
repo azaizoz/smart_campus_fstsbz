@@ -19,6 +19,7 @@ import '../auth/auth_provider.dart';
 import 'music_audio_handler.dart';
 import 'music_logic.dart';
 import 'youtube_audio.dart';
+import 'yt_dlp_service.dart';
 import '../widgets/home_widgets.dart';
 import 'pomodoro_logic.dart';
 
@@ -107,6 +108,12 @@ class PomodoroState {
   /// Session tasks (desktop Focus column), account-scoped locally.
   final List<FocusTask> tasks;
 
+  /// Linux yt-dlp: null until checked, false = not installed.
+  final bool? ytDlpAvailable;
+  final bool ytDlpDownloading;
+  final double? ytDlpProgress;
+  final String? ytDlpDownloadTitle;
+
   const PomodoroState({
     this.loaded = false,
     this.phase = PomodoroPhase.focus,
@@ -141,6 +148,10 @@ class PomodoroState {
     this.queue = const [],
     this.queueIndex,
     this.tasks = const [],
+    this.ytDlpAvailable,
+    this.ytDlpDownloading = false,
+    this.ytDlpProgress,
+    this.ytDlpDownloadTitle,
   });
 
   double get progress =>
@@ -197,6 +208,12 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   bool _musicLoadFailed = false;
   int _playGeneration = 0;
   final YoutubeAudioService _youtube = YoutubeAudioService();
+  final YtDlpService _ytDlp = YtDlpService();
+  List<MusicTrack> _downloadedTracks = [];
+  bool? _ytDlpAvailable;
+  YtDlpDownload? _downloadHandle;
+  double? _downloadProgress;
+  String? _downloadTitle;
   double _musicVolume = 0.8;
   bool _musicWithTimer = false;
   String? _ambientKind;
@@ -522,6 +539,10 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       queue: List.unmodifiable(_queue),
       queueIndex: _queueIndex,
       tasks: List.unmodifiable(_tasks),
+      ytDlpAvailable: _ytDlpAvailable,
+      ytDlpDownloading: _downloadHandle != null,
+      ytDlpProgress: _downloadProgress,
+      ytDlpDownloadTitle: _downloadTitle,
     );
     _syncFocusWidget();
   }
@@ -791,7 +812,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         : null;
     final seen = <String>{};
     final all = <MusicTrack>[
-      for (final t in [..._phoneTracks, ..._pickedTracks])
+      for (final t in [..._downloadedTracks, ..._phoneTracks, ..._pickedTracks])
         if (seen.add(t.key)) t,
     ];
     _playlist = sortMusicTracks(all, _sortMode, _manualOrder);
@@ -810,11 +831,16 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   Future<void> _loadPhoneLibraryIfGranted() async {
     if (isDesktop) {
+      if (isLinuxDesktop) {
+        _ytDlpAvailable = await _ytDlp.isAvailable();
+        await _scanDownloads();
+      }
       final folder = _musicFolderPath;
       if (folder != null && folder.isNotEmpty) {
         await _scanMusicFolder(folder);
-        _emit();
       }
+      _rebuildPlaylist();
+      _emit();
       return;
     }
     try {
@@ -881,6 +907,109 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     }
     _rebuildPlaylist();
   }
+
+  /// Linux: audio downloaded from YouTube via yt-dlp lives in
+  /// ~/Documents/MonCampus/Musique and joins the local list with
+  /// a YouTube badge (source 'youtube-download').
+  Future<void> _scanDownloads() async {
+    final dir = Directory(YtDlpService.downloadDirectory());
+    final tracks = <MusicTrack>[];
+    try {
+      if (await dir.exists()) {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          final lower = entity.path.toLowerCase();
+          if (!lower.endsWith('.m4a') && !lower.endsWith('.mp3')) continue;
+          final name = entity.uri.pathSegments.last;
+          DateTime modified;
+          try {
+            modified = (await entity.stat()).modified;
+          } catch (_) {
+            modified = DateTime.now();
+          }
+          tracks.add(MusicTrack(
+            path: entity.path,
+            name: name.replaceAll(
+                RegExp(r'\s*\[[A-Za-z0-9_-]{11}\]\.(m4a|mp3)$',
+                    caseSensitive: false),
+                ''),
+            album: 'YouTube',
+            dateAddedSeconds: modified.millisecondsSinceEpoch ~/ 1000,
+            source: 'youtube-download',
+            relativePath: dir.path,
+          ));
+        }
+      }
+    } catch (_) {}
+    _downloadedTracks = tracks;
+    _rebuildPlaylist();
+  }
+
+  /// Linux: download a YouTube URL's audio (M4A, or MP3 when
+  /// [mp3]) with progress + cancel; it appears in the local list.
+  Future<void> downloadYouTubeAudio(String urlOrId, {required bool mp3}) async {
+    if (!isLinuxDesktop || _downloadHandle != null) return;
+    final id = parseYouTubeVideoId(urlOrId);
+    if (id == null) {
+      _message = _isAr
+          ? 'الرابط هذا موش رابط YouTube صحيح.'
+          : "Ce lien n'est pas un lien YouTube valide.";
+      _emit();
+      return;
+    }
+    final url = 'https://www.youtube.com/watch?v=$id';
+    final handle = YtDlpDownload();
+    _downloadHandle = handle;
+    _downloadProgress = 0;
+    _downloadTitle = null;
+    _emit();
+    try {
+      final info = await _ytDlp.resolve(url);
+      _downloadTitle = info.title;
+      _emit();
+      await _ytDlp.download(
+        url,
+        YtDlpService.downloadDirectory(),
+        mp3: mp3,
+        handle: handle,
+        onProgress: (progress) {
+          if (_downloadProgress == null ||
+              (progress - _downloadProgress!).abs() >= 0.01 ||
+              progress >= 1) {
+            _downloadProgress = progress;
+            _emit();
+          }
+        },
+      );
+      await _scanDownloads();
+      _message = _isAr
+          ? 'تنزّلت « ${info.title} »، تلقاها في قائمة الموسيقى المحلية.'
+          : '« ${info.title} » téléchargé, il est dans ta musique locale.';
+    } on YtDlpException catch (e) {
+      _message = switch (e.kind) {
+        YtDlpError.missing => _isAr
+            ? 'yt-dlp موش مركّب. ركّبو بـ: ${YtDlpService.installCommand}'
+            : "yt-dlp n'est pas installé. Installe-le : ${YtDlpService.installCommand}",
+        YtDlpError.cancelled =>
+          _isAr ? 'توقّف التنزيل.' : 'Téléchargement annulé.',
+        YtDlpError.failed => _isAr
+            ? 'ما نجمناش ننزّلو الصوت، تحقق من الرابط والـ connexion.'
+            : "Impossible de télécharger l'audio, vérifie le lien et la connexion.",
+      };
+      if (e.kind == YtDlpError.missing) _ytDlpAvailable = false;
+    } catch (_) {
+      _message = _isAr
+          ? 'ما نجمناش ننزّلو الصوت، جرّب مرة أخرى.'
+          : "Impossible de télécharger l'audio, réessaie.";
+    } finally {
+      _downloadHandle = null;
+      _downloadProgress = null;
+      _downloadTitle = null;
+      _emit();
+    }
+  }
+
+  void cancelYouTubeDownload() => _downloadHandle?.cancel();
 
   Future<void> requestPhoneLibrary() async {
     if (isDesktop) {
@@ -1283,6 +1412,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         !await File(track.path).exists()) {
       // Missing picked file: drop it gracefully instead of crashing.
       _pickedTracks.removeWhere((t) => t.key == track.key);
+      _downloadedTracks.removeWhere((t) => t.key == track.key);
       _manualOrder.remove(track.key);
       _rebuildPlaylist();
       _message = _isAr
@@ -1304,7 +1434,49 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     _musicPreparing = true;
     _emit();
     try {
-      if (track.isYoutube) {
+      if (track.isYoutube && isLinuxDesktop) {
+        // Linux: yt-dlp resolves the best audio stream; the old
+        // extractor stalls here. Same position-advance proof
+        // before accepting, bounded so it never hangs.
+        _musicLoading = true;
+        _emit();
+        final info = await _ytDlp
+            .resolve('https://www.youtube.com/watch?v=${track.path}');
+        if (stale()) return;
+        track = MusicTrack(
+          path: track.path,
+          name: info.title,
+          artist: info.channel,
+          album: 'YouTube',
+          durationMs: info.duration?.inMilliseconds ?? track.durationMs,
+          source: 'youtube',
+          artworkUrl: info.thumbnailUrl,
+        );
+        _queue[index] = track;
+        _currentTrack = track;
+        await _musicPlayer
+            .pause()
+            .timeout(const Duration(seconds: 5), onTimeout: () {});
+        await _musicPlayer
+            .setAudioSource(AudioSource.uri(info.streamUrl,
+                headers: info.httpHeaders.isEmpty
+                    ? youtubePlaybackHeaders
+                    : info.httpHeaders))
+            .timeout(const Duration(seconds: 20));
+        if (stale()) return;
+        unawaited(_musicPlayer.play());
+        final sw = Stopwatch()..start();
+        while (sw.elapsed < const Duration(seconds: 12) &&
+            _musicPlayer.position.inMilliseconds < 300 &&
+            !stale()) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+        if (stale()) return;
+        if (_musicPlayer.position.inMilliseconds < 300) {
+          throw const YtDlpException(YtDlpError.failed);
+        }
+        _musicLoading = false;
+      } else if (track.isYoutube) {
         _musicLoading = true;
         _emit();
         // A single googlevideo URL intermittently answers 503
@@ -1406,6 +1578,18 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       // play()'s future completes only on pause/end; awaiting it
       // would hang this call for the whole track.
       unawaited(_musicPlayer.play());
+    } on YtDlpException catch (e) {
+      _musicLoading = false;
+      _musicPreparing = false;
+      _musicLoadFailed = true;
+      _audioHandler?.clearTrack();
+      if (e.kind == YtDlpError.missing) _ytDlpAvailable = false;
+      _message = e.kind == YtDlpError.missing
+          ? (_isAr
+              ? 'yt-dlp موش مركّب. ركّبو بـ: ${YtDlpService.installCommand}'
+              : "yt-dlp n'est pas installé. Installe-le : ${YtDlpService.installCommand}")
+          : youtubeAudioErrorMessage(YoutubeAudioError.extractionFailed,
+              isAr: _isAr);
     } on YoutubeAudioException catch (e) {
       _musicLoading = false;
       _musicPreparing = false;
@@ -1542,6 +1726,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     if (track.isPhone) return;
     final wasCurrent = _currentTrackIndex == index;
     _pickedTracks.removeWhere((t) => t.key == track.key);
+    _downloadedTracks.removeWhere((t) => t.key == track.key);
     _manualOrder.remove(track.key);
     if (wasCurrent) {
       await _musicPlayer.stop();

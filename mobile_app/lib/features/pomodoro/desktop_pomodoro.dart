@@ -1394,15 +1394,40 @@ extension _DesktopPomodoro on _PomodoroScreenState {
                                   const SizedBox(width: 11),
                                   Expanded(
                                     flex: 5,
-                                    child: Text(track.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            color: _text(isDark),
-                                            fontWeight: isCurrent
-                                                ? FontWeight.bold
-                                                : FontWeight.w600,
-                                            fontSize: 14.5)),
+                                    child: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(track.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  color: _text(isDark),
+                                                  fontWeight: isCurrent
+                                                      ? FontWeight.bold
+                                                      : FontWeight.w600,
+                                                  fontSize: 14.5)),
+                                        ),
+                                        if (track.source ==
+                                            'youtube-download') ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFF0000),
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
+                                            ),
+                                            child: const Text('YouTube',
+                                                style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10.5,
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                   Expanded(
                                     flex: 3,
@@ -1540,6 +1565,17 @@ extension _DesktopPomodoro on _PomodoroScreenState {
                       ? ref.read(pomodoroProvider.notifier).toggleMusic()
                       : _playYtVideo(isAr, video),
                 ),
+                if (isLinuxDesktop)
+                  IconButton(
+                    icon: Icon(Icons.download_outlined,
+                        color: _colTeal, size: 22),
+                    tooltip: isAr ? 'نزّل الصوت' : "Télécharger l'audio",
+                    onPressed: state.ytDlpDownloading
+                        ? null
+                        : () => ref
+                            .read(pomodoroProvider.notifier)
+                            .downloadYouTubeAudio(video.id, mp3: false),
+                  ),
                 PopupMenuButton<String>(
                   icon: Icon(Icons.more_vert, color: _text(isDark)),
                   tooltip: isAr ? 'عدّل القائمة' : 'Modifier la liste',
@@ -1664,6 +1700,142 @@ extension _DesktopPomodoro on _PomodoroScreenState {
             ),
           ],
         ),
+        if (isLinuxDesktop &&
+            (pastedId != null ||
+                state.ytDlpDownloading ||
+                state.ytDlpAvailable == false)) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark ? _colDarkSurface : _colCream,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: _border(isDark)),
+            ),
+            child: state.ytDlpAvailable == false
+                ? Row(
+                    children: [
+                      const Icon(Icons.warning_amber_outlined,
+                          color: Color(0xFFFF0000), size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? 'yt-dlp موش مركّب، يلزم للتشغيل والتنزيل من YouTube على Linux. ركّبو بـ: sudo dnf install yt-dlp'
+                              : "yt-dlp n'est pas installé, il faut l'installer pour lire et télécharger depuis YouTube sur Linux : sudo dnf install yt-dlp",
+                          style: TextStyle(
+                              color: _text(isDark), fontSize: 13, height: 1.35),
+                        ),
+                      ),
+                    ],
+                  )
+                : state.ytDlpDownloading
+                    ? Row(
+                        children: [
+                          const Icon(Icons.downloading,
+                              color: Color(0xFFFF0000), size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  state.ytDlpDownloadTitle ??
+                                      (isAr
+                                          ? 'قاعد ينزّل…'
+                                          : 'Téléchargement…'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: _text(isDark),
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13),
+                                ),
+                                const SizedBox(height: 6),
+                                LinearProgressIndicator(
+                                  value: state.ytDlpProgress,
+                                  color: const Color(0xFFFF0000),
+                                  backgroundColor:
+                                      _colMuted.withValues(alpha: 0.25),
+                                  borderRadius: BorderRadius.circular(6),
+                                  minHeight: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text('${((state.ytDlpProgress ?? 0) * 100).round()}%',
+                              style: TextStyle(
+                                  color: _text(isDark),
+                                  fontWeight: FontWeight.bold)),
+                          IconButton(
+                            icon: Icon(Icons.close, color: _colPink),
+                            tooltip: isAr ? 'وقّف' : 'Annuler',
+                            onPressed: () => ref
+                                .read(pomodoroProvider.notifier)
+                                .cancelYouTubeDownload(),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          const Icon(Icons.link,
+                              color: Color(0xFFFF0000), size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              isAr
+                                  ? 'رابط YouTube: اسمعو مباشرة ولا نزّل الصوت لقائمتك المحلية.'
+                                  : 'Lien YouTube : écoute-le directement ou télécharge son audio dans ta musique locale.',
+                              style: TextStyle(
+                                  color: _text(isDark),
+                                  fontSize: 13,
+                                  height: 1.35),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          FilledButton.icon(
+                            onPressed: () => _submitYouTubeSearch(isAr),
+                            icon: const Icon(Icons.play_arrow, size: 18),
+                            label: Text(isAr ? 'اسمع' : 'Écouter'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFFF0000),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => ref
+                                .read(pomodoroProvider.notifier)
+                                .downloadYouTubeAudio(_ytSearch, mp3: false),
+                            icon: const Icon(Icons.download, size: 18),
+                            label: const Text('Télécharger M4A'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _colTeal,
+                              side: BorderSide(color: _colTeal),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () => ref
+                                .read(pomodoroProvider.notifier)
+                                .downloadYouTubeAudio(_ytSearch, mp3: true),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _colTeal,
+                              side: BorderSide(color: _colTeal),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('MP3'),
+                          ),
+                        ],
+                      ),
+          ),
+        ],
         const SizedBox(height: 6),
         _desktopTableHeader(isAr, isDark, columns: [
           (isAr ? 'العنوان' : 'Titre', 6, null),
