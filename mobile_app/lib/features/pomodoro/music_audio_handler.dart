@@ -101,7 +101,11 @@ typedef MusicPlayFromIdCallback = Future<void> Function(String trackKey);
 /// in PomodoroNotifier; this handler only forwards system requests
 /// to it through the bound callbacks and broadcasts player state.
 class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
-  final AudioPlayer player = AudioPlayer();
+  // Headers must go natively to ExoPlayer: just_audio's local proxy
+  // (default when headers are set) stalls on googlevideo streams,
+  // which regressed YouTube to stuck 'Preparation' on mobile in
+  // v1.3.11+ when playback headers were added.
+  final AudioPlayer player = AudioPlayer(useProxyForRequestHeaders: false);
 
   MusicControlCallback? _onPlay;
   MusicControlCallback? _onPause;

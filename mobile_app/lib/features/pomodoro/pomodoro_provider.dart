@@ -1345,33 +1345,33 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           for (final url in resolved.urls.take(3)) {
             if (stale()) return;
             try {
-              if (isDesktop) {
-                // Pause first: with playing=true just_audio forces
-                // preload and media_kit's load future waits on a
-                // buffering event that may never fire for a 4h
-                // stream, leaving 'Preparation' forever. Paused +
-                // preload:false + play() is the verified path
-                // (position advances in ~2s, Mix lofi 2026-12-21).
-                await _musicPlayer.pause();
-              }
+              // Pause first + preload:true is the verified path on
+              // Linux/media_kit and Android/ExoPlayer (Mix lofi +
+              // Elyanna, 2026-12-21): preload:false intermittently
+              // leaves media_kit idle forever (no load triggered),
+              // and loading while playing stalls its buffering.
+              await _musicPlayer
+                  .pause()
+                  .timeout(const Duration(seconds: 5), onTimeout: () {});
               await _musicPlayer
                   .setAudioSource(
-                      AudioSource.uri(url, headers: youtubePlaybackHeaders),
-                      preload: !isDesktop)
+                      AudioSource.uri(url, headers: youtubePlaybackHeaders))
                   .timeout(const Duration(seconds: 20));
               if (stale()) return;
-              if (isDesktop) {
-                unawaited(_musicPlayer.play());
-                final sw = Stopwatch()..start();
-                while (sw.elapsed < const Duration(seconds: 12) &&
-                    _musicPlayer.position.inMilliseconds < 300 &&
-                    !stale()) {
-                  await Future<void>.delayed(const Duration(milliseconds: 250));
-                }
-                if (stale()) return;
-                if (_musicPlayer.position.inMilliseconds < 300) {
-                  throw TimeoutException("desktop youtube no progress");
-                }
+              unawaited(_musicPlayer.play());
+              // Loaded is not playing: only accept the candidate
+              // once the position actually advances, else fall
+              // through to the next format/client. Bounded, so
+              // 'Preparation' can never hang open-endedly.
+              final sw = Stopwatch()..start();
+              while (sw.elapsed < const Duration(seconds: 12) &&
+                  _musicPlayer.position.inMilliseconds < 300 &&
+                  !stale()) {
+                await Future<void>.delayed(const Duration(milliseconds: 250));
+              }
+              if (stale()) return;
+              if (_musicPlayer.position.inMilliseconds < 300) {
+                throw TimeoutException('youtube no progress');
               }
               loaded = true;
               break;
@@ -1403,7 +1403,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         repeatMode: _repeatMode,
       );
       unawaited(_attachNotificationArtwork(track));
-      await _musicPlayer.play();
+      // play()'s future completes only on pause/end; awaiting it
+      // would hang this call for the whole track.
+      unawaited(_musicPlayer.play());
     } on YoutubeAudioException catch (e) {
       _musicLoading = false;
       _musicPreparing = false;
