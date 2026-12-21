@@ -247,8 +247,16 @@ const invidiousInstances = <String>[
           '${f['mimeType'] ?? ''}'.startsWith('audio/') &&
           '${f['url'] ?? ''}'.isNotEmpty)
       .toList()
-    ..sort((a, b) =>
-        ((b['bitrate'] as num? ?? 0)).compareTo(a['bitrate'] as num? ?? 0));
+    // mp4/aac first: itag 140 plays everywhere (ExoPlayer + mpv);
+    // highest-bitrate webm/opus (251) intermittently stalls in
+    // buffering on long mixes. Opus stays as fallback.
+    ..sort((a, b) {
+      final aMp4 = '${a['mimeType']}'.contains('mp4') ? 0 : 1;
+      final bMp4 = '${b['mimeType']}'.contains('mp4') ? 0 : 1;
+      if (aMp4 != bMp4) return aMp4.compareTo(bMp4);
+      return ((b['bitrate'] as num? ?? 0))
+          .compareTo(a['bitrate'] as num? ?? 0);
+    });
   if (audio.isEmpty) return null;
   final urls = <Uri>[];
   for (final f in audio) {
@@ -514,34 +522,6 @@ class YoutubeAudioService {
     return null;
   }
 
-  /// Preflight: range-check candidates, working ones first, dead
-  /// (403/503 host) dropped. Extraction succeeding is not enough.
-  Future<YoutubeResolvedAudio> _validated(YoutubeResolvedAudio r) async {
-    final good = <Uri>[];
-    for (final u in r.urls.take(6)) {
-      // Streamed + cancelled after the status: http.get would
-      // download the whole file if a host ignores Range (a 4h mix
-      // is ~400MB), which looks exactly like stuck 'Preparation'.
-      final client = http.Client();
-      try {
-        final req = http.Request('GET', u)
-          ..headers.addAll({...youtubePlaybackHeaders, 'Range': 'bytes=0-1023'});
-        final resp = await client.send(req).timeout(const Duration(seconds: 6));
-        if (resp.statusCode == 200 || resp.statusCode == 206) good.add(u);
-        await resp.stream.listen((_) {}).cancel();
-      } catch (_) {
-      } finally {
-        client.close();
-      }
-      if (good.length >= 3) break;
-    }
-    if (good.isEmpty) return r; // player still tries originals
-    return YoutubeResolvedAudio(
-      videoId: r.videoId, title: r.title, channel: r.channel,
-      duration: r.duration, thumbnailUrl: r.thumbnailUrl,
-      streamUrl: good.first, candidateUrls: good, expiresAt: r.expiresAt);
-  }
-
   Future<YoutubeResolvedAudio> resolve(String videoId,
       {bool forceRefresh = false, int attempt = 0}) async {
     if (parseYouTubeVideoId(videoId) != videoId) {
@@ -559,9 +539,8 @@ class YoutubeAudioService {
       try {
         final resolved = await _resolveInnertube(videoId, i);
         if (resolved != null) {
-          final v = await _validated(resolved);
-          _cache[videoId] = v;
-          return v;
+          _cache[videoId] = resolved;
+          return resolved;
         }
       } on YoutubeAudioException {
         rethrow;
@@ -626,7 +605,12 @@ class YoutubeAudioService {
         throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
       }
       final sorted = [...manifest.audioOnly]
-        ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
+        ..sort((a, b) {
+          final aMp4 = a.codec.mimeType.contains('mp4') ? 0 : 1;
+          final bMp4 = b.codec.mimeType.contains('mp4') ? 0 : 1;
+          if (aMp4 != bMp4) return aMp4.compareTo(bMp4);
+          return b.bitrate.compareTo(a.bitrate);
+        });
       final resolved = YoutubeResolvedAudio(
         videoId: videoId,
         title: video.title,
