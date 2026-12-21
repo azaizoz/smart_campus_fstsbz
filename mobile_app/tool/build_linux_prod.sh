@@ -27,5 +27,11 @@ echo "GUARD OK: production config verified in bundle"
 bash tool/package_linux.sh
 rm -rf "$HOME/mon-campus-linux"
 mkdir -p "$HOME/mon-campus-linux"
-tar -xzf dist/mon-campus-linux-x64.tar.gz -C "$HOME" 
+tar -xzf dist/mon-campus-linux-x64.tar.gz -C "$HOME"
+# Guard the installed copy too: direct launch of ~/mon-campus-linux/mon_campus
+# must go through the wrapper (libmpv dlopen), never the bare ELF.
+head -1 "$HOME/mon-campus-linux/mon_campus" | grep -q '^#!/bin/bash' || { echo "GUARD FAIL: installed mon_campus is not the wrapper"; exit 1; }
+[ -x "$HOME/mon-campus-linux/mon_campus.bin" ] || { echo "GUARD FAIL: installed mon_campus.bin missing"; exit 1; }
+[ -e "$HOME/mon-campus-linux/lib/libmpv.so" ] || { echo "GUARD FAIL: installed libmpv.so missing"; exit 1; }
+echo "GUARD OK: installed wrapper verified (direct launch safe)"
 echo "Installed to ~/mon-campus-linux"
