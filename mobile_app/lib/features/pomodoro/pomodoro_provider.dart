@@ -195,6 +195,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   /// stale position/duration, and seek is disabled.
   bool _musicPreparing = false;
   bool _musicLoadFailed = false;
+  int _playGeneration = 0;
   final YoutubeAudioService _youtube = YoutubeAudioService();
   double _musicVolume = 0.8;
   bool _musicWithTimer = false;
@@ -1271,6 +1272,11 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   Future<void> _playQueueAt(int index,
       {bool auto = false, int skips = 0}) async {
     if (index < 0 || index >= _queue.length) return;
+    // Latest tap wins: without this, overlapping loads (tap Mix,
+    // tap another, retry) stop() each other and the player stays
+    // in 'Preparation' forever (desktop, 2026-12-21).
+    final generation = ++_playGeneration;
+    bool stale() => generation != _playGeneration;
     var track = _queue[index];
     if (!track.isPhone &&
         !track.isYoutube &&
@@ -1307,7 +1313,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         // the next Innertube client, before showing an error.
         Object? lastLoadError;
         var loaded = false;
-        for (var attempt = 0; attempt < 3 && !loaded; attempt++) {
+        for (var attempt = 0; attempt < 2 && !loaded && !stale(); attempt++) {
           YoutubeResolvedAudio resolved;
           try {
             resolved = await _youtube.resolve(track.path,
@@ -1318,7 +1324,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
             if (e.kind == YoutubeAudioError.live ||
                 e.kind == YoutubeAudioError.unavailable ||
                 e.kind == YoutubeAudioError.invalidLink ||
-                attempt == 2) {
+                attempt == 1) {
               rethrow;
             }
             lastLoadError = e;
@@ -1336,22 +1342,33 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           );
           _queue[index] = track;
           _currentTrack = track;
-          for (final url in resolved.urls) {
+          for (final url in resolved.urls.take(3)) {
+            if (stale()) return;
             try {
+              if (isDesktop) {
+                // Pause first: with playing=true just_audio forces
+                // preload and media_kit's load future waits on a
+                // buffering event that may never fire for a 4h
+                // stream, leaving 'Preparation' forever. Paused +
+                // preload:false + play() is the verified path
+                // (position advances in ~2s, Mix lofi 2026-12-21).
+                await _musicPlayer.pause();
+              }
               await _musicPlayer
                   .setAudioSource(
                       AudioSource.uri(url, headers: youtubePlaybackHeaders),
                       preload: !isDesktop)
-                  .timeout(const Duration(seconds: 25));
+                  .timeout(const Duration(seconds: 20));
+              if (stale()) return;
               if (isDesktop) {
-                // media_kit load completes only after buffering;
-                // start now and verify position actually advances.
                 unawaited(_musicPlayer.play());
                 final sw = Stopwatch()..start();
-                while (sw.elapsed < const Duration(seconds: 15) &&
-                    _musicPlayer.position.inMilliseconds < 300) {
+                while (sw.elapsed < const Duration(seconds: 12) &&
+                    _musicPlayer.position.inMilliseconds < 300 &&
+                    !stale()) {
                   await Future<void>.delayed(const Duration(milliseconds: 250));
                 }
+                if (stale()) return;
                 if (_musicPlayer.position.inMilliseconds < 300) {
                   throw TimeoutException("desktop youtube no progress");
                 }
@@ -1359,6 +1376,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
               loaded = true;
               break;
             } catch (e) {
+              if (stale()) return;
               lastLoadError = e;
               await _musicPlayer.stop();
             }
