@@ -95,12 +95,12 @@ class CoursSection extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 8),
-        if (state.loading)
+        if (state.loading && state.items.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (state.failed)
+        else if (state.failed && state.items.isEmpty)
           _messageCard(
             context,
             isAr: isAr,
