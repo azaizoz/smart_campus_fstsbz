@@ -73,9 +73,11 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       // for the new one, even briefly.
       final uid = next.profile?.uid;
       if (uid != lastUid) {
-        final first = lastUid == null && uid != null;
         lastUid = uid;
-        if (!first) {
+        {
+          // Also on first restore: some providers (timetable/presence
+          // listened to below) are created before the profile arrives
+          // and would otherwise stay empty for the whole session.
           for (final provider in [
             timetableProvider,
             presenceProvider,
