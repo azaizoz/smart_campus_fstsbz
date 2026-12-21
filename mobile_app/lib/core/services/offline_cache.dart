@@ -178,6 +178,12 @@ class OfflineCache {
     ]) {
       await prefs.remove(key);
     }
+    // Per-course cours lists (cached_cours_<uid>_<courseId>).
+    for (final key in prefs.getKeys()) {
+      if (key.startsWith('cached_cours_${uid}_')) {
+        await prefs.remove(key);
+      }
+    }
   }
 }
 

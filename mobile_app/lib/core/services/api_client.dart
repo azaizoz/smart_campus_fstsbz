@@ -95,10 +95,10 @@ class ApiClient {
 
   void _invalidateGetCache() => _getCache.clear();
 
-  Future<Map<String, dynamic>> getJson(String path) {
+  Future<Map<String, dynamic>> getJson(String path,
+      {Duration timeout = const Duration(seconds: 10)}) {
     final cached = _getCache[path];
-    if (cached != null &&
-        DateTime.now().difference(cached.$1) < _getCacheTtl) {
+    if (cached != null && DateTime.now().difference(cached.$1) < _getCacheTtl) {
       return Future.value(cached.$2);
     }
     final inFlight = _getInFlight[path];
@@ -106,17 +106,18 @@ class ApiClient {
     final future = () async {
       final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
       final res = await _sendAuthenticated(
-        (headers) => _httpClient
-            .get(uri, headers: headers)
-            .timeout(const Duration(seconds: 10)),
+        (headers) => _httpClient.get(uri, headers: headers).timeout(timeout),
       );
       final decoded = _decode(res);
       _getCache[path] = (DateTime.now(), decoded);
       return decoded;
     }();
     _getInFlight[path] = future;
-    future.then((_) { _getInFlight.remove(path); },
-        onError: (_) { _getInFlight.remove(path); });
+    future.then((_) {
+      _getInFlight.remove(path);
+    }, onError: (_) {
+      _getInFlight.remove(path);
+    });
     return future;
   }
 

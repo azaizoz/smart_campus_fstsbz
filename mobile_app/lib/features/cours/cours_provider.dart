@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/user_scope.dart';
 
 import '../auth/auth_provider.dart';
@@ -66,10 +70,72 @@ class CoursPdf {
         downloadCount: (json['downloadCount'] as num?)?.toInt() ?? 0,
       );
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'courseId': courseId,
+        'professorId': professorId,
+        'professorName': professorName,
+        'title': title,
+        'fileName': fileName,
+        'sizeBytes': sizeBytes,
+        'pages': pages,
+        'textExtracted': textExtracted,
+        'createdAt': createdAt,
+        'status': status,
+        'groupIds': groupIds,
+        'viewCount': viewCount,
+        'downloadCount': downloadCount,
+      };
+
   String get sizeLabel {
     final mb = sizeBytes / (1024 * 1024);
     if (mb >= 0.1) return '${mb.toStringAsFixed(1)} MB';
     return '${(sizeBytes / 1024).toStringAsFixed(0)} KB';
+  }
+}
+
+/// Render's free tier can cold-start for 30-60s, while the generic API
+/// timeout is 10s: the first cours open used to fail and Réessayer (by
+/// then warm) worked. Cours therefore gets a long timeout and exactly
+/// one automatic retry on transient failures.
+bool isRetryableCoursError(Object error) =>
+    error is TimeoutException ||
+    error is SocketException ||
+    error is http.ClientException ||
+    (error is ApiException && error.statusCode >= 500);
+
+Future<T> retryCoursFetch<T>(
+  Future<T> Function() fetch, {
+  Duration backoff = const Duration(seconds: 2),
+  Future<void> Function(Duration)? wait,
+}) async {
+  try {
+    return await fetch();
+  } catch (error) {
+    if (!isRetryableCoursError(error)) rethrow;
+    await (wait ?? Future.delayed)(backoff);
+    return fetch();
+  }
+}
+
+/// Last successfully loaded list, cached per account + course so the
+/// section renders instantly (and offline) while it refreshes.
+String coursListCacheKey(String uid, String courseId) =>
+    'cached_cours_${uid}_${courseId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}';
+
+String encodeCoursCache(List<CoursPdf> items) =>
+    jsonEncode(items.map((e) => e.toJson()).toList());
+
+List<CoursPdf> decodeCoursCache(String? raw) {
+  if (raw == null || raw.isEmpty) return const [];
+  try {
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(CoursPdf.fromJson)
+        .toList();
+  } catch (_) {
+    return const [];
   }
 }
 
@@ -183,36 +249,76 @@ class CoursFiles {
 class CoursNotifier extends StateNotifier<CoursState> {
   final Ref _ref;
   final String courseId;
+  int _loadGeneration = 0;
 
   CoursNotifier(this._ref, this.courseId) : super(const CoursState()) {
     load();
   }
 
+  Future<List<CoursPdf>> _readCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final uid = await UserScope.activeUid(prefs);
+    if (uid == null || uid.isEmpty) return const [];
+    return decodeCoursCache(prefs.getString(coursListCacheKey(uid, courseId)));
+  }
+
+  Future<void> _saveCache(List<CoursPdf> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final uid = await UserScope.activeUid(prefs);
+    if (uid == null || uid.isEmpty) return;
+    await prefs.setString(
+        coursListCacheKey(uid, courseId), encodeCoursCache(items));
+  }
+
   Future<void> load() async {
-    state = state.copyWith(loading: true, failed: false);
+    final generation = ++_loadGeneration;
+    bool stale() => !mounted || generation != _loadGeneration;
+    // Instant display from the per-account cache while refreshing.
+    final cached = await _readCache();
+    final downloaded = await CoursFiles.downloadedIds();
+    if (stale()) return;
+    if (cached.isNotEmpty) {
+      state = CoursState(
+        items: cached,
+        loading: false,
+        downloadedIds: downloaded,
+        busyId: state.busyId,
+      );
+    } else if (state.items.isEmpty) {
+      state = state.copyWith(loading: true, failed: false);
+    }
     try {
       final api = _ref.read(apiClientProvider);
-      final data = await api
-          .getJson('/cours?courseId=${Uri.encodeQueryComponent(courseId)}');
+      final data = await retryCoursFetch(
+        () => api.getJson(
+          '/cours?courseId=${Uri.encodeQueryComponent(courseId)}',
+          timeout: const Duration(seconds: 35),
+        ),
+      );
       final raw = data['cours'] as List<dynamic>? ?? const [];
       final items =
           raw.whereType<Map<String, dynamic>>().map(CoursPdf.fromJson).toList();
-      final downloaded = await CoursFiles.downloadedIds();
-      if (!mounted) return;
+      await _saveCache(items);
+      if (stale()) return;
       state = CoursState(
         items: items,
         loading: false,
         downloadedIds: downloaded,
+        busyId: state.busyId,
       );
     } catch (_) {
-      // Friendly failure only — never surface the raw error.
-      final downloaded = await CoursFiles.downloadedIds();
-      if (!mounted) return;
-      state = state.copyWith(
-        loading: false,
-        failed: true,
-        downloadedIds: downloaded,
-      );
+      if (stale()) return;
+      // Cached/existing items carry the screen silently; the friendly
+      // error appears only when there is nothing to show, after retry.
+      if (state.items.isNotEmpty) {
+        state = state.copyWith(loading: false, failed: false);
+      } else {
+        state = state.copyWith(
+          loading: false,
+          failed: true,
+          downloadedIds: downloaded,
+        );
+      }
     }
   }
 
@@ -254,9 +360,11 @@ class CoursNotifier extends StateNotifier<CoursState> {
       final api = _ref.read(apiClientProvider);
       await api.deleteJson('/cours/${pdf.id}');
       await CoursFiles.forget(pdf.id);
+      final remaining = state.items.where((e) => e.id != pdf.id).toList();
+      await _saveCache(remaining);
       if (mounted) {
         state = state.copyWith(
-          items: state.items.where((e) => e.id != pdf.id).toList(),
+          items: remaining,
           downloadedIds: {...state.downloadedIds}..remove(pdf.id),
         );
       }
