@@ -65,6 +65,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   final _studentCodeController = TextEditingController();
+  final _websiteController = TextEditingController(); // honeypot, invisible
+  final DateTime _openedAt = DateTime.now();
 
   List<_Department> _departments = [];
   List<_Group> _groups = [];
@@ -91,6 +93,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _passwordController.dispose();
     _confirmController.dispose();
     _studentCodeController.dispose();
+    _websiteController.dispose();
     super.dispose();
   }
 
@@ -199,6 +202,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         'groupId': _groupId,
         'departmentId': _departmentId,
         'studentCode': studentCode,
+        'website': _websiteController.text,
+        'formElapsedMs': DateTime.now().difference(_openedAt).inMilliseconds,
       };
       if (fullNameAr.isNotEmpty) body['fullNameAr'] = fullNameAr;
       await api.publicPostJson('/auth/register', body);
@@ -249,6 +254,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ? 'المعلومات موش كاملة ولا غير صحيحة — ثبّت الحقول'
           : 'Informations incomplètes ou invalides — vérifiez les champs';
     }
+    if (e.statusCode == 429) {
+      return isAr
+          ? 'برشا محاولات، استنى شوية وعاود'
+          : 'Trop de demandes, réessaie dans quelques minutes';
+    }
+    if (msg.contains('disposable')) {
+      return isAr ? 'استعمل إيميل دائم' : 'Utilise une adresse e-mail permanente';
+    }
+    if (msg.contains('weak_password')) {
+      return isAr
+          ? 'كلمة السر: 8 حروف على الأقل، فيهم حروف وأرقام'
+          : 'Mot de passe : 8 caractères minimum, avec lettres et chiffres';
+    }
     if (e.statusCode == 404) {
       return isAr
           ? 'التسجيل موش مفعّل بعد على السيرفر — عاود بعد ما يتعاود تشغيل الـ backend'
@@ -288,6 +306,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+              Offstage(child: TextField(controller: _websiteController)),
                 Center(
                   child: Image.asset(
                     'assets/logo-mark.png',
