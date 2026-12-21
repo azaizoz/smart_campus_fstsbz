@@ -18,6 +18,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { adminAuth, adminDb } from '../config/firebase.js';
 import { writeAuditLog, type AuditInput } from '../services/audit.js';
+import { isBotRegister, isDisposableEmail, isStrongPassword } from '../services/registerGuard.js';
 
 export const authRouter = Router();
 
@@ -82,6 +83,8 @@ const RegisterSchema = z.object({
   departmentId: z.string().trim().min(1),
   studentCode: z.string().trim().min(2).max(40),
   preferredLocale: z.enum(['fr', 'ar']).default('fr'),
+  website: z.string().max(200).optional(), // honeypot, humans never fill it
+  formElapsedMs: z.number().int().min(0).max(86400000).optional(),
 });
 
 authRouter.post('/register', async (req, res, next) => {
@@ -93,6 +96,19 @@ authRouter.post('/register', async (req, res, next) => {
       return;
     }
     const data = parsed.data;
+    if (isBotRegister(data.website, data.formElapsedMs)) {
+      console.warn(JSON.stringify({event:'register_bot_rejected',at:new Date().toISOString()}));
+      res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Informations invalides.' });
+      return;
+    }
+    if (isDisposableEmail(data.email)) {
+      res.status(400).json({ error: 'DISPOSABLE_EMAIL', message: 'Utilise une adresse e-mail permanente.' });
+      return;
+    }
+    if (!isStrongPassword(data.password)) {
+      res.status(400).json({ error: 'WEAK_PASSWORD', message: 'Mot de passe: 8 caractères minimum, avec lettres et chiffres.' });
+      return;
+    }
 
     // Group must exist, be active, and belong to the given department.
     const groupSnap = await adminDb.collection('groups').doc(data.groupId).get();

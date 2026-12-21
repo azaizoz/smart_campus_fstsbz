@@ -22,9 +22,11 @@ import { authRouter } from './routes/auth.js';
 import { coursRouter } from './routes/cours.js';
 import { aiRouter } from './routes/ai.js';
 import { youtubeListRouter } from './routes/youtubeList.js';
+import { phaseALimits } from './middleware/rateLimit.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1); // Render: one proxy hop, req.ip = real client
 
   app.use(helmet());
   // gzip JSON responses: timetable/clubs payloads shrink well on
@@ -67,6 +69,7 @@ export function createApp() {
 </html>`);
   });
 
+  app.use('/api', phaseALimits);
   app.use('/api/me', meRouter);
   app.use('/api/admin/users', adminUsersRouter);
   app.use('/api/auth', authRouter);
