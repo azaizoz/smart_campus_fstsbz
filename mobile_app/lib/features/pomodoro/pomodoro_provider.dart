@@ -231,8 +231,43 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   // Desktop: media_kit sends headers directly. just_audio proxy
   // rewrites googlevideo to http://127.0.0.1 and mpv fails to open
   // it (Elyanna Ghazali search result, verified live) - disable.
-  late final AudioPlayer _musicPlayer = _audioHandler?.player ??
+  late AudioPlayer _musicPlayer = _audioHandler?.player ??
       AudioPlayer(useProxyForRequestHeaders: !isDesktop);
+  final List<StreamSubscription<dynamic>> _playerSubs = [];
+
+  void _bindMusicPlayer() {
+    for (final sub in _playerSubs) {
+      sub.cancel();
+    }
+    _playerSubs.clear();
+    _playerSubs.add(_musicPlayer.positionStream.listen((pos) {
+      if (pos.inSeconds != _lastMusicSecond) {
+        _lastMusicSecond = pos.inSeconds;
+        _emit();
+      }
+    }));
+    _playerSubs.add(_musicPlayer.durationStream.listen((_) => _emit()));
+    _playerSubs.add(_musicPlayer.playerStateStream.listen((playerState) {
+      if (playerState.processingState == ProcessingState.completed) {
+        nextTrack(auto: true);
+      } else {
+        _emit();
+      }
+    }));
+  }
+
+  /// Desktop: a stalled libmpv load poisons the player - every
+  /// later load (even a local MP3) then fails too. Throw the
+  /// player away and start clean instead of stop()-ing it.
+  Future<void> _resetMusicPlayer() async {
+    if (!isDesktop || _audioHandler != null) return;
+    final old = _musicPlayer;
+    _musicPlayer = AudioPlayer(useProxyForRequestHeaders: false);
+    _bindMusicPlayer();
+    await _musicPlayer.setVolume(_musicVolume);
+    unawaited(old.dispose().catchError((_) {}));
+  }
+
   final AudioPlayer _ambientPlayer = AudioPlayer();
   final AudioPlayer _chimePlayer = AudioPlayer();
   final FlutterLocalNotificationsPlugin _notifications =
@@ -294,21 +329,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         if (index >= 0) await playTrack(index);
       },
     );
-    _subs.add(_musicPlayer.positionStream.listen((pos) {
-      // Seek bar shows whole seconds: rebuild at most 1x/second.
-      if (pos.inSeconds != _lastMusicSecond) {
-        _lastMusicSecond = pos.inSeconds;
-        _emit();
-      }
-    }));
-    _subs.add(_musicPlayer.durationStream.listen((_) => _emit()));
-    _subs.add(_musicPlayer.playerStateStream.listen((playerState) {
-      if (playerState.processingState == ProcessingState.completed) {
-        nextTrack(auto: true);
-      } else {
-        _emit();
-      }
-    }));
+    _bindMusicPlayer();
     _subs.add(_ambientPlayer.playerStateStream.listen((_) => _emit()));
     _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!_loaded) return;
@@ -1435,44 +1456,96 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     _emit();
     try {
       if (track.isYoutube && isLinuxDesktop) {
-        // Linux: yt-dlp resolves the best audio stream; the old
-        // extractor stalls here. Same position-advance proof
-        // before accepting, bounded so it never hangs.
+        // Linux: yt-dlp resolves the audio stream. One googlevideo
+        // URL intermittently stalls in libmpv (setAudioSource never
+        // completes / position stays 0) while a fresh resolve or
+        // the other container plays immediately, and downloading
+        // the same track works - so rotate fresh URLs/formats with
+        // bounded waits and position proof, then, for short
+        // tracks only, fall back to download-then-play from cache.
         _musicLoading = true;
         _emit();
-        final info = await _ytDlp
-            .resolve('https://www.youtube.com/watch?v=${track.path}');
-        if (stale()) return;
-        track = MusicTrack(
-          path: track.path,
-          name: info.title,
-          artist: info.channel,
-          album: 'YouTube',
-          durationMs: info.duration?.inMilliseconds ?? track.durationMs,
-          source: 'youtube',
-          artworkUrl: info.thumbnailUrl,
-        );
-        _queue[index] = track;
-        _currentTrack = track;
-        await _musicPlayer
-            .pause()
-            .timeout(const Duration(seconds: 5), onTimeout: () {});
-        await _musicPlayer
-            .setAudioSource(AudioSource.uri(info.streamUrl,
-                headers: info.httpHeaders.isEmpty
-                    ? youtubePlaybackHeaders
-                    : info.httpHeaders))
-            .timeout(const Duration(seconds: 20));
-        if (stale()) return;
-        unawaited(_musicPlayer.play());
-        final sw = Stopwatch()..start();
-        while (sw.elapsed < const Duration(seconds: 12) &&
-            _musicPlayer.position.inMilliseconds < 300 &&
-            !stale()) {
-          await Future<void>.delayed(const Duration(milliseconds: 250));
+        final watchUrl = 'https://www.youtube.com/watch?v=${track.path}';
+        YtDlpInfo? info;
+        var playing = false;
+        for (final format in ytDlpStreamFormats) {
+          if (stale() || playing) break;
+          try {
+            info = await _ytDlp.resolve(watchUrl, format: format);
+            if (stale()) return;
+            track = MusicTrack(
+              path: track.path,
+              name: info.title,
+              artist: info.channel,
+              album: 'YouTube',
+              durationMs: info.duration?.inMilliseconds ?? track.durationMs,
+              source: 'youtube',
+              artworkUrl: info.thumbnailUrl,
+            );
+            _queue[index] = track;
+            _currentTrack = track;
+            await _musicPlayer
+                .pause()
+                .timeout(const Duration(seconds: 5), onTimeout: () {});
+            await _musicPlayer
+                .setAudioSource(AudioSource.uri(info.streamUrl,
+                    headers: info.httpHeaders.isEmpty
+                        ? youtubePlaybackHeaders
+                        : info.httpHeaders))
+                .timeout(const Duration(seconds: 10));
+            if (stale()) return;
+            unawaited(_musicPlayer.play());
+            final sw = Stopwatch()..start();
+            while (sw.elapsed < const Duration(seconds: 8) &&
+                _musicPlayer.position.inMilliseconds < 300 &&
+                !stale()) {
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+            if (stale()) return;
+            playing = _musicPlayer.position.inMilliseconds >= 300;
+          } on YtDlpException catch (e) {
+            if (e.kind == YtDlpError.missing) rethrow;
+          } catch (_) {
+            // Stalled URL: stop and try the next fresh one.
+          }
+          if (!playing) await _resetMusicPlayer();
+        }
+        if (!playing && !stale()) {
+          // Download-then-play fallback, short tracks only (a 4h
+          // mix would be hundreds of MB; its stream retries above
+          // are the right path there).
+          final seconds = info?.duration?.inSeconds ?? track.durationMs ~/ 1000;
+          if (seconds > 0 && seconds <= 20 * 60) {
+            final cacheDir = Directory(YtDlpService.cacheDirectory());
+            await cacheDir.create(recursive: true);
+            String? cached;
+            await for (final e in cacheDir.list()) {
+              if (e is File && e.path.contains('[${track.path}]')) {
+                cached = e.path;
+                break;
+              }
+            }
+            cached ??= await _ytDlp.download(
+              watchUrl,
+              cacheDir.path,
+              mp3: false,
+              handle: YtDlpDownload(),
+            );
+            if (stale()) return;
+            await _musicPlayer.setFilePath(cached);
+            unawaited(_musicPlayer.play());
+            final sw = Stopwatch()..start();
+            while (sw.elapsed < const Duration(seconds: 8) &&
+                _musicPlayer.position.inMilliseconds < 300 &&
+                !stale()) {
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+            if (stale()) return;
+            playing = _musicPlayer.position.inMilliseconds >= 300;
+          }
         }
         if (stale()) return;
-        if (_musicPlayer.position.inMilliseconds < 300) {
+        if (!playing) {
           throw const YtDlpException(YtDlpError.failed);
         }
         _musicLoading = false;
@@ -1560,11 +1633,43 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
               const YoutubeAudioException(YoutubeAudioError.extractionFailed);
         }
         _musicLoading = false;
-      } else if (track.isPhone) {
-        await _musicPlayer
-            .setAudioSource(AudioSource.uri(Uri.parse(track.path)));
+      } else if (!isDesktop) {
+        if (track.isPhone) {
+          await _musicPlayer
+              .setAudioSource(AudioSource.uri(Uri.parse(track.path)));
+        } else {
+          await _musicPlayer.setFilePath(track.path);
+        }
       } else {
-        await _musicPlayer.setFilePath(track.path);
+        // Local file on desktop: same poisoned-player guard as
+        // YouTube - pause first, bounded load, position proof,
+        // and one retry on a fresh player.
+        var playing = false;
+        for (var attempt = 0; attempt < 2 && !playing && !stale(); attempt++) {
+          try {
+            await _musicPlayer
+                .pause()
+                .timeout(const Duration(seconds: 5), onTimeout: () {});
+            await _musicPlayer
+                .setFilePath(track.path)
+                .timeout(const Duration(seconds: 15));
+            if (stale()) return;
+            unawaited(_musicPlayer.play());
+            final sw = Stopwatch()..start();
+            while (sw.elapsed < const Duration(seconds: 8) &&
+                _musicPlayer.position.inMilliseconds < 300 &&
+                !stale()) {
+              await Future<void>.delayed(const Duration(milliseconds: 250));
+            }
+            if (stale()) return;
+            playing = _musicPlayer.position.inMilliseconds >= 300;
+          } catch (_) {
+            playing = false;
+          }
+          if (!playing && attempt == 0) await _resetMusicPlayer();
+        }
+        if (stale()) return;
+        if (!playing) throw StateError('local playback failed');
       }
       _musicPreparing = false;
       await _musicPlayer.setVolume(_musicVolume);
@@ -1815,6 +1920,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   @override
   void dispose() {
     _ticker?.cancel();
+    for (final sub in _playerSubs) {
+      sub.cancel();
+    }
     for (final sub in _subs) {
       sub.cancel();
     }

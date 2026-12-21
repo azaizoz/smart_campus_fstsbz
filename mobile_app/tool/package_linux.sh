@@ -23,7 +23,7 @@ fi
 MPV_LIBS="libmpv.so.2.5.0 libmujs.so.0.1 liblua-5.1.so libvapoursynth.so.0 libvapoursynth.so.0.1.0 libvapoursynth-script.so.0 libvapoursynth-script.so.0.0.0 libXpresent.so.1 libXpresent.so.1.0.0"
 if [ ! -e /usr/lib64/libmpv.so.2.5.0 ] && [ -z "${LIBMPV_DIR:-}" ] && command -v dnf >/dev/null; then
   TMP_MPV="$(mktemp -d)"
-  (cd "$TMP_MPV" && dnf download --skip-unavailable --arch=x86_64 \
+  (cd "$TMP_MPV" && timeout 180 dnf download --skip-unavailable --arch=x86_64 \
       mpv-libs mujs compat-lua-libs vapoursynth-libs libXpresent >/dev/null 2>&1) || true
   mkdir -p "$TMP_MPV/x"
   for rpm in "$TMP_MPV"/*x86_64.rpm; do
