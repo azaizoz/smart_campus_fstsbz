@@ -1,6 +1,6 @@
+import '../../core/services/auth_service.dart';
 import 'dart:convert';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,7 +43,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   List<Map<String, Object>> _history = [];
   int _replay = -1;
 
-  String get _uid => FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+  String get _uid => AuthService.instance.uid ?? 'guest';
   String get _histKey => 'calculator_history_$_uid';
   String get _varsKey => 'calculator_vars_$_uid';
   bool get _arabic => Localizations.localeOf(context).languageCode == 'ar';

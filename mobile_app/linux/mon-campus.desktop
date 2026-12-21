@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mon Campus
+Comment=Mon Campus — FST Sidi Bouzid
+Exec=mon_campus
+Icon=mon-campus
+Terminal=false
+Categories=Education;
+StartupWMClass=tn.fstsbz.mon_campus

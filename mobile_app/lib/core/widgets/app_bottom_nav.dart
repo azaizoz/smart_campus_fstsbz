@@ -66,6 +66,10 @@ class AppBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Desktop width: the sidebar (app.dart) replaces the bottom bar.
+    if (MediaQuery.sizeOf(context).width >= 820) {
+      return const SizedBox.shrink();
+    }
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
     final role = ref.watch(authProvider).profile?.role;
     final isDark = Theme.of(context).brightness == Brightness.dark;

@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/notifications/notification_router.dart';
 import '../../features/notifications/notifications_provider.dart';
+import '../platform.dart';
 import 'api_client.dart';
 
 bool _pushMessagingStarted = false;
@@ -10,6 +11,9 @@ bool _pushMessagingStarted = false;
 /// and starts the foreground-message listener (refreshes the inbox).
 /// Call after the user is authenticated (sign-in or session restore).
 Future<void> registerPushToken(Ref ref, ApiClient api) async {
+  // FCM has no Linux implementation: the notifications inbox is
+  // refreshed on open / resume / light polling instead (app.dart).
+  if (isLinuxDesktop) return;
   try {
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission(alert: true, badge: true, sound: true);

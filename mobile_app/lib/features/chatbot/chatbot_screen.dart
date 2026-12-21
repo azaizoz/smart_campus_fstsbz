@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../../core/contracts/models.dart';
+import '../../core/platform.dart';
 import '../../core/theme/app_theme.dart';
 import '../grades/grades_provider.dart';
 import 'chatbot_provider.dart';
@@ -88,8 +89,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
   @override
   void dispose() {
-    _tts.stop();
-    _speech.cancel();
+    if (!isLinuxDesktop) {
+      _tts.stop();
+      _speech.cancel();
+    }
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -121,6 +124,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _applyVoice(String language) async {
+    if (isLinuxDesktop) return; // flutter_tts has no Linux voice
     // flutter_tts rate: 0.5 ≈ normal speed on Android.
     await _tts.setSpeechRate(_speed * 0.5);
     if (language == 'fr') {
@@ -147,6 +151,17 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _speak(int index, String text, {int from = 0}) async {
+    if (isLinuxDesktop) {
+      // No TTS on Linux v1: say so instead of a dead button.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(Localizations.localeOf(context).languageCode == 'ar'
+              ? 'القراءة الصوتية ما تخدمش على الـ PC توا'
+              : "La lecture vocale n'est pas disponible sur PC pour le moment"),
+        ));
+      }
+      return;
+    }
     final language = ref.read(chatbotProvider(widget.scope)).language;
     await _tts.stop();
     await _applyVoice(language);
@@ -162,6 +177,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _pause() async {
+    if (isLinuxDesktop) return;
     // No true pause/resume in flutter_tts: stop and remember where
     // the reading was; resume speaks the rest of the message.
     await _tts.stop();
@@ -177,6 +193,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _stopSpeech() async {
+    if (isLinuxDesktop) return;
     await _tts.stop();
     _onSpeechDone();
   }
@@ -526,8 +543,12 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                                     ? 'نسمع فيك... احكي'
                                     : "Je t'écoute... parle")
                                 : (isAr
-                                    ? 'اكتب سؤالك ولا احكي بالميكرو...'
-                                    : 'Écris ou parle au micro...'),
+                                    ? (isLinuxDesktop
+                                        ? 'اكتب سؤالك...'
+                                        : 'اكتب سؤالك ولا احكي بالميكرو...')
+                                    : (isLinuxDesktop
+                                        ? 'Écris ta question...'
+                                        : 'Écris ou parle au micro...')),
                             border: InputBorder.none,
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 18, vertical: 13),
@@ -536,25 +557,27 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: _listening
-                        ? AppColors.pink
-                        : (isDark
-                            ? AppColors.darkSurface
-                            : const Color(0xFFFFEFC2)),
-                    shape: const CircleBorder(),
-                    child: IconButton(
-                      tooltip: isAr ? 'احكي بالميكرو' : 'Parler au micro',
-                      onPressed: state.sending ? null : _toggleMic,
-                      icon: Icon(
-                        _listening ? Icons.stop : Icons.mic_none,
-                        color: _listening
-                            ? Colors.white
-                            : (isDark ? AppColors.lime : AppColors.teal),
+                  if (!isLinuxDesktop) ...[
+                    const SizedBox(width: 8),
+                    Material(
+                      color: _listening
+                          ? AppColors.pink
+                          : (isDark
+                              ? AppColors.darkSurface
+                              : const Color(0xFFFFEFC2)),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: isAr ? 'احكي بالميكرو' : 'Parler au micro',
+                        onPressed: state.sending ? null : _toggleMic,
+                        icon: Icon(
+                          _listening ? Icons.stop : Icons.mic_none,
+                          color: _listening
+                              ? Colors.white
+                              : (isDark ? AppColors.lime : AppColors.teal),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   const SizedBox(width: 8),
                   Material(
                     color: AppColors.pink,

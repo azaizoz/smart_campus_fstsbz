@@ -5,6 +5,7 @@ import '../auth/auth_provider.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/outbox.dart';
+import '../../core/platform.dart';
 import '../../core/theme/app_theme.dart';
 import 'attendance_service.dart';
 
@@ -297,8 +298,12 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                       const SizedBox(height: 2),
                       Text(
                         isAr
-                            ? 'امسح رمز QR المعروض في القاعة'
-                            : 'Scannez le QR affiché en classe',
+                            ? (isLinuxDesktop
+                                ? 'ادخل الكود اللي يعرضو الأستاذ في القاعة'
+                                : 'امسح رمز QR المعروض في القاعة')
+                            : (isLinuxDesktop
+                                ? 'Saisis le code affiché en classe'
+                                : 'Scannez le QR affiché en classe'),
                         style: const TextStyle(
                             color: AppColors.muted, fontSize: 14),
                       ),
@@ -335,7 +340,33 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      MobileScanner(onDetect: _onDetect),
+                      // No camera scanner on Linux desktop: manual
+                      // FACNA code entry below is the way in.
+                      if (isLinuxDesktop)
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.keyboard_outlined,
+                                  size: 56, color: textColor),
+                              const SizedBox(height: 12),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 24),
+                                child: Text(
+                                  isAr
+                                      ? 'الكاميرا ما تخدمش على الـ PC — ادخل الكود بيدك لتحت'
+                                      : "Pas de caméra sur PC : saisis le code ci-dessous",
+                                  textAlign: TextAlign.center,
+                                  style:
+                                      TextStyle(color: textColor, fontSize: 15),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        MobileScanner(onDetect: _onDetect),
                       Center(
                         child: Container(
                           width: 220,

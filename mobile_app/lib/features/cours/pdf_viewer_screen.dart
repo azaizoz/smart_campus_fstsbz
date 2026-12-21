@@ -1,12 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfx/pdfx.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/platform.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 
 /// In-app PDF viewer for a course file already saved on the phone
 /// (downloaded first by CoursSection, so it also works offline).
+///
+/// pdfx has no Linux implementation, so on desktop the downloaded
+/// file opens in the system reader (Evince/Okular on Fedora) from
+/// this screen instead of failing silently.
 class PdfViewerScreen extends ConsumerStatefulWidget {
   const PdfViewerScreen({
     super.key,
@@ -22,27 +30,55 @@ class PdfViewerScreen extends ConsumerStatefulWidget {
 }
 
 class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
-  late final PdfControllerPinch _controller;
+  PdfControllerPinch? _controller;
   int _pages = 0;
   bool _failed = false;
+  bool _openedExternally = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = PdfControllerPinch(
-      document: PdfDocument.openFile(widget.filePath),
-    );
+    if (!isLinuxDesktop) {
+      _controller = PdfControllerPinch(
+        document: PdfDocument.openFile(widget.filePath),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
+  }
+
+  Future<void> _openInSystemReader() async {
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.file(widget.filePath));
+    } catch (_) {}
+    if (!ok) {
+      try {
+        await Process.start('xdg-open', [widget.filePath],
+            mode: ProcessStartMode.detached);
+        ok = true;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() => _openedExternally = ok);
+    if (!ok) {
+      final isAr = ref.read(localeProvider).languageCode == 'ar';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(isAr
+            ? 'ما نجمناش نحلّو الملف. تحقق اللي فما قارئ PDF في الـ PC.'
+            : "Impossible d'ouvrir le fichier. Vérifie qu'un lecteur PDF est installé."),
+      ));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -51,12 +87,19 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          if (_pages > 0)
+          if (isLinuxDesktop)
+            IconButton(
+              tooltip:
+                  isAr ? 'حل في قارئ الـ PC' : 'Ouvrir dans le lecteur du PC',
+              icon: const Icon(Icons.open_in_new),
+              onPressed: _openInSystemReader,
+            ),
+          if (_pages > 0 && _controller != null)
             Center(
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(end: 16),
                 child: ValueListenableBuilder<int>(
-                  valueListenable: _controller.pageListenable,
+                  valueListenable: _controller!.pageListenable,
                   builder: (context, page, _) => Text(
                     isAr ? 'صفحة $page / $_pages' : 'Page $page / $_pages',
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -66,31 +109,86 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
             ),
         ],
       ),
-      body: _failed
+      body: isLinuxDesktop
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  isAr
-                      ? 'ما نجمناش نحلّو الملف هذا. جرّب تنزّلو مرة أخرى.'
-                      : "Impossible d'ouvrir ce fichier. Essaie de le "
-                          'télécharger à nouveau.',
-                  textAlign: TextAlign.center,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.picture_as_pdf_outlined,
+                        size: 72,
+                        color: isDark ? AppColors.lime : AppColors.teal,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        isAr
+                            ? 'الملف منزّل عندك. على الـ PC يتحل في قارئ PDF متاع النظام.'
+                            : 'Fichier téléchargé. Sur PC, il s\'ouvre dans le lecteur PDF du système.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.muted),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: FilledButton.icon(
+                          onPressed: _openInSystemReader,
+                          icon: const Icon(Icons.open_in_new),
+                          label: Text(
+                            _openedExternally
+                                ? (isAr ? 'عاود حلّو' : 'Rouvrir le PDF')
+                                : (isAr ? 'حل الـ PDF' : 'Ouvrir le PDF'),
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          style: FilledButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
-          : PdfViewPinch(
-              controller: _controller,
-              backgroundDecoration: const BoxDecoration(
-                color: AppColors.cream,
-              ),
-              onDocumentLoaded: (document) {
-                if (mounted) setState(() => _pages = document.pagesCount);
-              },
-              onDocumentError: (_) {
-                if (mounted) setState(() => _failed = true);
-              },
-            ),
+          : _failed
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      isAr
+                          ? 'ما نجمناش نحلّو الملف هذا. جرّب تنزّلو مرة أخرى.'
+                          : "Impossible d'ouvrir ce fichier. Essaie de le "
+                              'télécharger à nouveau.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : PdfViewPinch(
+                  controller: _controller!,
+                  backgroundDecoration: const BoxDecoration(
+                    color: AppColors.cream,
+                  ),
+                  onDocumentLoaded: (document) {
+                    if (mounted) setState(() => _pages = document.pagesCount);
+                  },
+                  onDocumentError: (_) {
+                    if (mounted) setState(() => _failed = true);
+                  },
+                ),
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/platform.dart';
 import '../../core/services/user_scope.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -144,6 +145,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   MusicRepeatMode _repeatMode = MusicRepeatMode.off;
   MusicLibraryStatus _libraryStatus = MusicLibraryStatus.unknown;
   bool _libraryAsked = false;
+  String? _musicFolderPath; // Linux: chosen music folder
   final math.Random _random = math.Random();
   final Map<int, Future<Uint8List?>> _artworkCache = {};
   int? _currentTrackIndex;
@@ -183,6 +185,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   bool _notificationsReady = false;
 
   Timer? _ticker;
+  Timer? _linuxEndTimer;
   String? _lastEngineJson;
   String? _widgetSignature;
   String? _widgetCoverPath;
@@ -326,6 +329,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
             .map((e) => e.toString())
             .toList();
         _libraryAsked = map['musicLibraryAsked'] == true;
+        _musicFolderPath = map['musicFolderPath'] as String?;
         if (_libraryAsked) _libraryStatus = MusicLibraryStatus.denied;
       }
       _rebuildPlaylist();
@@ -383,6 +387,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
             'musicRepeatMode': _repeatMode.name,
             'musicManualOrder': _manualOrder,
             'musicLibraryAsked': _libraryAsked,
+            'musicFolderPath': _musicFolderPath,
           }));
     } catch (_) {
       // Persistence is best-effort; the timer keeps working in memory.
@@ -588,12 +593,19 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     await _notifications.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        linux: LinuxInitializationSettings(
+          defaultActionName: 'Ouvrir Mon Campus',
+        ),
       ),
     );
     _notificationsReady = true;
   }
 
   Future<void> _ensureNotificationPermission() async {
+    if (isLinuxDesktop) {
+      _exactAlarmGranted = true; // libnotify needs no permission
+      return;
+    }
     try {
       await _ensureNotifications();
       final android = _notifications.resolvePlatformSpecificImplementation<
@@ -608,6 +620,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   /// Opens the system exact-alarm settings (student action from UI).
   Future<void> requestExactAlarmPermission() async {
+    if (isLinuxDesktop) return;
     try {
       await _ensureNotifications();
       final android = _notifications.resolvePlatformSpecificImplementation<
@@ -652,6 +665,31 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
                 : 'Nouveau cycle, on se concentre 💪',
           ),
       };
+      if (isLinuxDesktop) {
+        // flutter_local_notifications has no zonedSchedule on Linux:
+        // an in-app timer fires the libnotify notification at the
+        // phase end (the app is open on desktop anyway).
+        _linuxEndTimer?.cancel();
+        final delay = endTime.difference(DateTime.now());
+        _linuxEndTimer =
+            Timer(delay.isNegative ? Duration.zero : delay, () async {
+          try {
+            await _ensureNotifications();
+            await _notifications.show(
+              id: _notificationId,
+              title: title,
+              body: body,
+              notificationDetails: const NotificationDetails(
+                linux: LinuxNotificationDetails(
+                  urgency: LinuxNotificationUrgency.critical,
+                ),
+              ),
+              payload: 'pomodoro',
+            );
+          } catch (_) {}
+        });
+        return;
+      }
       await _notifications.zonedSchedule(
         id: _notificationId,
         title: title,
@@ -680,6 +718,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _cancelEndNotification() async {
+    _linuxEndTimer?.cancel();
     try {
       await _ensureNotifications();
       await _notifications.cancel(id: _notificationId);
@@ -718,6 +757,14 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> _loadPhoneLibraryIfGranted() async {
+    if (isLinuxDesktop) {
+      final folder = _musicFolderPath;
+      if (folder != null && folder.isNotEmpty) {
+        await _scanMusicFolder(folder);
+        _emit();
+      }
+      return;
+    }
     try {
       final granted =
           await _musicChannel.invokeMethod<bool>('hasPermission') ?? false;
@@ -731,7 +778,90 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   /// Friendly permission flow: called from the « اسمح » button only,
   /// never automatically on opening the page.
+  /// Linux: pick a music folder once, scan it recursively
+  /// (mp3/m4a/flac/ogg/wav/aac/opus). Same list/sort/manual order
+  /// as the phone library; files stay where they are (no copy).
+  Future<void> _scanMusicFolder(String folder) async {
+    _libraryStatus = MusicLibraryStatus.loading;
+    _emit();
+    const extensions = {
+      '.mp3',
+      '.m4a',
+      '.flac',
+      '.ogg',
+      '.wav',
+      '.aac',
+      '.opus'
+    };
+    final tracks = <MusicTrack>[];
+    try {
+      final dir = Directory(folder);
+      if (await dir.exists()) {
+        await for (final entity
+            in dir.list(recursive: true, followLinks: false)) {
+          if (entity is! File) continue;
+          final lower = entity.path.toLowerCase();
+          if (!extensions.any(lower.endsWith)) continue;
+          final name = entity.uri.pathSegments.last;
+          DateTime modified;
+          try {
+            modified = (await entity.stat()).modified;
+          } catch (_) {
+            modified = DateTime.now();
+          }
+          tracks.add(MusicTrack(
+            path: entity.path,
+            name: name.replaceAll(
+                RegExp(r'\.(mp3|m4a|flac|ogg|wav|aac|opus)$',
+                    caseSensitive: false),
+                ''),
+            dateAddedSeconds: modified.millisecondsSinceEpoch ~/ 1000,
+            source: 'folder',
+            relativePath: entity.parent.path,
+          ));
+          if (tracks.length >= 2000) break; // stay lite
+        }
+      }
+      _phoneTracks = tracks;
+      _libraryStatus = MusicLibraryStatus.granted;
+    } catch (_) {
+      _libraryStatus = MusicLibraryStatus.denied;
+    }
+    _rebuildPlaylist();
+  }
+
   Future<void> requestPhoneLibrary() async {
+    if (isLinuxDesktop) {
+      try {
+        final folder = await FilePicker.platform.getDirectoryPath(
+          dialogTitle:
+              _isAr ? 'اختار مجلّد الموسيقى' : 'Choisis ton dossier musique',
+        );
+        if (folder == null) {
+          if (_musicFolderPath == null) {
+            _libraryStatus = MusicLibraryStatus.denied;
+          }
+          _emit();
+          return;
+        }
+        _musicFolderPath = folder;
+        _libraryAsked = true;
+        await _scanMusicFolder(folder);
+        if (_phoneTracks.isEmpty) {
+          _message = _isAr
+              ? 'ما لقينا حتى أغنية في المجلّد هذا، جرّب مجلّد آخر.'
+              : 'Aucun morceau dans ce dossier, essaie-en un autre.';
+        }
+      } catch (_) {
+        _libraryStatus = MusicLibraryStatus.denied;
+        _message = _isAr
+            ? 'ما نجمناش نقراو المجلّد، جرّب مرة أخرى.'
+            : 'Impossible de lire ce dossier, réessaie.';
+      }
+      await _persist();
+      _emit();
+      return;
+    }
     _libraryStatus = MusicLibraryStatus.loading;
     _emit();
     try {
@@ -757,6 +887,16 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   }
 
   Future<void> refreshPhoneLibrary() async {
+    if (isLinuxDesktop) {
+      final folder = _musicFolderPath;
+      if (folder == null || folder.isEmpty) {
+        await requestPhoneLibrary();
+        return;
+      }
+      await _scanMusicFolder(folder);
+      _emit();
+      return;
+    }
     if (_libraryStatus != MusicLibraryStatus.granted) {
       await requestPhoneLibrary();
       return;

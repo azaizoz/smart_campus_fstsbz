@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
+import '../core/platform.dart';
 import '../core/services/outbox.dart';
 import '../features/announcements/announcements_provider.dart';
 import '../features/chatbot/chatbot_provider.dart';
@@ -23,6 +24,7 @@ import '../features/pomodoro/pomodoro_provider.dart';
 import '../features/timetable/timetable_provider.dart';
 import '../features/widgets/home_widgets.dart';
 import '../l10n/app_localizations.dart';
+import 'desktop_sidebar.dart';
 import 'router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_provider.dart';
@@ -38,16 +40,27 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     with WidgetsBindingObserver {
   StreamSubscription<Uri?>? _widgetClicks;
   Timer? _syncDebounce;
+  Timer? _inboxPoll;
   String? _pendingWidgetRoute;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Focus widget button (background isolate) + widget taps.
-    HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
-    _widgetClicks = HomeWidget.widgetClicked.listen(_openWidgetRoute);
-    HomeWidget.initiallyLaunchedFromHomeWidget().then(_openWidgetRoute);
+    if (!isLinuxDesktop) {
+      // Focus widget button (background isolate) + widget taps.
+      HomeWidget.registerInteractivityCallback(homeWidgetBackgroundCallback);
+      _widgetClicks = HomeWidget.widgetClicked.listen(_openWidgetRoute);
+      HomeWidget.initiallyLaunchedFromHomeWidget().then(_openWidgetRoute);
+    } else {
+      // No FCM on Linux: light inbox polling while the app is open
+      // (plus refresh on resume / opening the inbox).
+      _inboxPoll = Timer.periodic(const Duration(seconds: 60), (_) {
+        if (ref.read(authProvider).isAuthenticated) {
+          ref.read(notificationsProvider.notifier).refresh();
+        }
+      });
+    }
     // Keep the home-screen snapshot in step with the data. Debounced
     // so a burst of provider updates writes once.
     String? lastUid;
@@ -133,8 +146,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       HomeWidgets.syncTimetable(
         entries: timetable.entries,
         cancellations: timetable.cancellations,
-        presenceByOccurrence:
-            ref.read(presenceProvider).presence.byOccurrence,
+        presenceByOccurrence: ref.read(presenceProvider).presence.byOccurrence,
         isAr: isAr,
       );
     }
@@ -150,6 +162,9 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       // The Focus widget may have toggled the timer while we were away.
       ref.read(pomodoroProvider.notifier).reloadEngineFromPrefs();
       _scheduleSync();
+      if (isLinuxDesktop && ref.read(authProvider).isAuthenticated) {
+        ref.read(notificationsProvider.notifier).refresh();
+      }
     }
   }
 
@@ -158,6 +173,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     WidgetsBinding.instance.removeObserver(this);
     _widgetClicks?.cancel();
     _syncDebounce?.cancel();
+    _inboxPoll?.cancel();
     super.dispose();
   }
 
@@ -166,6 +182,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     final locale = ref.watch(localeProvider);
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final isAuthenticated = ref.watch(authProvider).isAuthenticated;
 
     return MaterialApp.router(
       title: 'Mon Campus',
@@ -185,6 +202,51 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
+      // Desktop layout: sidebar at >= 820px wide (role navigation,
+      // profile + logout at the bottom), mobile layout below.
+      // Content keeps a readable max width on wide windows.
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (!isAuthenticated || constraints.maxWidth < 820) {
+              return child;
+            }
+            return ListenableBuilder(
+              listenable: router.routerDelegate,
+              builder: (context, _) {
+                final path =
+                    router.routerDelegate.currentConfiguration.uri.path;
+                if (path == '/login' || path == '/register') return child;
+                return ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: Row(
+                    children: [
+                      // Material: the sidebar sits outside the Navigator,
+                      // without it text inherits the debug underline style.
+                      Material(
+                        type: MaterialType.transparency,
+                        child: DesktopSidebar(
+                          currentPath: path,
+                          router: router,
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1150),
+                            child: child,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }
