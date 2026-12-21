@@ -207,15 +207,31 @@ void main() {
         },
         'streamingData': {
           'adaptiveFormats': [
-            {'mimeType': 'audio/webm', 'bitrate': 70000, 'url': 'https://x/low'},
-            {'mimeType': 'video/mp4', 'bitrate': 900000, 'url': 'https://x/vid'},
-            {'mimeType': 'audio/webm', 'bitrate': 160000, 'url': 'https://x/high'},
+            {
+              'mimeType': 'audio/webm',
+              'bitrate': 70000,
+              'url': 'https://x/low'
+            },
+            {
+              'mimeType': 'video/mp4',
+              'bitrate': 900000,
+              'url': 'https://x/vid'
+            },
+            {
+              'mimeType': 'audio/webm',
+              'bitrate': 160000,
+              'url': 'https://x/high'
+            },
             {'mimeType': 'audio/mp4', 'bitrate': 999000},
           ],
         },
       });
       expect(parsed, isNotNull);
       expect(parsed!.url.toString(), 'https://x/high');
+      // All audio formats are kept as load candidates, best first:
+      // one googlevideo host can 503 while another format works.
+      expect(parsed.urls.map((u) => u.toString()),
+          ['https://x/high', 'https://x/low']);
       expect(parsed.duration, const Duration(seconds: 14701));
       expect(parsed.isLive, isFalse);
     });
@@ -240,6 +256,29 @@ void main() {
           'https://x/b');
       expect(parsePipedAudio({'error': 'blocked'}), isNull);
       expect(parseInvidiousAudio({'error': 'denied'}), isNull);
+    });
+
+    test('client rotation clamps attempts to known clients', () {
+      expect(YoutubeAudioService.clientIndexForAttempt(0), 0);
+      expect(YoutubeAudioService.clientIndexForAttempt(1), 1);
+      expect(YoutubeAudioService.clientIndexForAttempt(2), 2);
+      expect(YoutubeAudioService.clientIndexForAttempt(9),
+          YoutubeAudioService.innertubeClients.length - 1);
+      expect(YoutubeAudioService.innertubeClients.map((c) => c.name),
+          ['VISIONOS', 'ANDROID_VR', 'IOS']);
+    });
+
+    test('resolved audio falls back to streamUrl without candidates', () {
+      final resolved = YoutubeResolvedAudio(
+        videoId: 'dQw4w9WgXcQ',
+        title: 't',
+        channel: 'c',
+        duration: null,
+        thumbnailUrl: '',
+        streamUrl: Uri.parse('https://x/only'),
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+      expect(resolved.urls.map((u) => u.toString()), ['https://x/only']);
     });
 
     test('seed list has no live or known-dead entries', () {
