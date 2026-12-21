@@ -54,6 +54,13 @@ class YoutubeResolvedAudio {
   final Duration? duration;
   final String thumbnailUrl;
   final Uri streamUrl;
+
+  /// Every audio format URL for this video, best first. Individual
+  /// googlevideo hosts intermittently answer 503 for one format
+  /// while another format of the same video works (verified live
+  /// 2026-12-21 on long study mixes), so the player tries each
+  /// candidate before giving up instead of trusting one URL.
+  final List<Uri> candidateUrls;
   final DateTime expiresAt;
 
   const YoutubeResolvedAudio({
@@ -63,8 +70,11 @@ class YoutubeResolvedAudio {
     required this.duration,
     required this.thumbnailUrl,
     required this.streamUrl,
+    this.candidateUrls = const [],
     required this.expiresAt,
   });
+
+  List<Uri> get urls => candidateUrls.isNotEmpty ? candidateUrls : [streamUrl];
 
   bool get isFresh => DateTime.now().isBefore(expiresAt);
 }
@@ -206,28 +216,39 @@ const invidiousInstances = <String>[
 
 /// Picks the best audio-only stream URL from an Innertube player
 /// response. Pure, unit-tested.
-({Uri url, String title, String channel, Duration? duration, bool isLive})?
-    parseInnertubePlayer(Map<String, dynamic> data) {
+({
+  Uri url,
+  List<Uri> urls,
+  String title,
+  String channel,
+  Duration? duration,
+  bool isLive
+})? parseInnertubePlayer(Map<String, dynamic> data) {
   final details = data['videoDetails'];
   if (details is! Map) return null;
   final isLive = details['isLiveContent'] == true &&
-      (details['isLive'] == true || data['playabilityStatus']?['status'] != 'OK');
+      (details['isLive'] == true ||
+          data['playabilityStatus']?['status'] != 'OK');
   final formats = data['streamingData']?['adaptiveFormats'];
   if (formats is! List) return null;
-  Map? best;
-  for (final f in formats.whereType<Map>()) {
-    final mime = '${f['mimeType'] ?? ''}';
-    final url = '${f['url'] ?? ''}';
-    if (!mime.startsWith('audio/') || url.isEmpty) continue;
-    if (best == null ||
-        (f['bitrate'] as num? ?? 0) > (best['bitrate'] as num? ?? 0)) {
-      best = f;
-    }
+  final audio = formats
+      .whereType<Map>()
+      .where((f) =>
+          '${f['mimeType'] ?? ''}'.startsWith('audio/') &&
+          '${f['url'] ?? ''}'.isNotEmpty)
+      .toList()
+    ..sort((a, b) =>
+        ((b['bitrate'] as num? ?? 0)).compareTo(a['bitrate'] as num? ?? 0));
+  if (audio.isEmpty) return null;
+  final urls = <Uri>[];
+  for (final f in audio) {
+    final uri = Uri.parse('${f['url']}');
+    if (!urls.contains(uri)) urls.add(uri);
   }
-  if (best == null) return null;
   final len = int.tryParse('${details['lengthSeconds'] ?? ''}');
   return (
-    url: Uri.parse('${best['url']}'),
+    url: urls.first,
+    urls: urls,
     title: '${details['title'] ?? ''}',
     channel: '${details['author'] ?? ''}',
     duration: len == null ? null : Duration(seconds: len),
@@ -279,6 +300,12 @@ class YoutubeAudioService {
   void invalidate(String videoId) => _cache.remove(videoId);
 
   String? _visitorData;
+  DateTime? _visitorFetchedAt;
+
+  /// A stale visitorData is a common cause of LOGIN_REQUIRED
+  /// ("confirm you're not a bot") after the app has been open a
+  /// while; refresh it periodically and on demand.
+  static const visitorTtl = Duration(minutes: 30);
 
   static const _visionUa =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
@@ -287,8 +314,11 @@ class YoutubeAudioService {
   /// visitorData from the watch page: without it YouTube answers
   /// LOGIN_REQUIRED ("confirm you're not a bot") for many videos,
   /// notably long lofi mixes. Cached for the session.
-  Future<String?> _fetchVisitorData(String videoId) async {
-    if (_visitorData != null) return _visitorData;
+  Future<String?> _fetchVisitorData(String videoId,
+      {bool force = false}) async {
+    final fresh = _visitorFetchedAt != null &&
+        DateTime.now().difference(_visitorFetchedAt!) < visitorTtl;
+    if (!force && _visitorData != null && fresh) return _visitorData;
     try {
       final r = await http.get(
         Uri.https('www.youtube.com', '/watch', {'v': videoId}),
@@ -298,79 +328,146 @@ class YoutubeAudioService {
         },
       ).timeout(const Duration(seconds: 15));
       final m = RegExp(r'"visitorData":"([^"]+)"').firstMatch(r.body);
-      _visitorData = m?.group(1);
+      if (m != null) {
+        _visitorData = m.group(1);
+        _visitorFetchedAt = DateTime.now();
+      }
     } catch (_) {}
     return _visitorData;
   }
 
-  /// Primary resolver: Innertube VISIONOS client (the client yt-dlp
-  /// defaults to; no JS player / PO token needed) + visitorData.
-  /// Verified live 2026-12-19: lofi mix 8b3fqIBrNW0 resolves and
-  /// the stream answers range GET 206, where every youtube_explode
-  /// client got 403/unplayable.
-  Future<YoutubeResolvedAudio?> _resolveVisionOs(String videoId) async {
-    final visitor = await _fetchVisitorData(videoId);
-    final r = await http
-        .post(
-          Uri.https('www.youtube.com', '/youtubei/v1/player',
-              {'prettyPrint': 'false'}),
-          headers: const {
-            'Content-Type': 'application/json',
-            'User-Agent': _visionUa,
-            'X-YouTube-Client-Name': '101',
-            'X-YouTube-Client-Version': '1.02',
-            'Origin': 'https://www.youtube.com',
-          },
-          body: jsonEncode({
-            'context': {
-              'client': {
-                'clientName': 'VISIONOS',
-                'clientVersion': '1.02',
-                'deviceMake': 'Apple',
-                'deviceModel': 'RealityDevice17,1',
-                'userAgent': _visionUa,
-                'osName': 'visionOS',
-                'osVersion': '26.5.23O471',
-                'hl': 'en',
-                'gl': 'US',
-                if (visitor != null) 'visitorData': visitor,
-              },
+  /// Innertube clients that return direct audio URLs without a JS
+  /// player / PO token. VISIONOS is primary (yt-dlp's default);
+  /// ANDROID_VR and IOS are verified fallbacks (2026-12-21: all
+  /// three returned OK + audio formats for a long study mix where
+  /// TVHTML5/MWEB were UNPLAYABLE). When one client is flagged,
+  /// the next usually still works.
+  static const innertubeClients = <({
+    String name,
+    String version,
+    String clientId,
+    String userAgent,
+    Map<String, Object> extra,
+  })>[
+    (
+      name: 'VISIONOS',
+      version: '1.02',
+      clientId: '101',
+      userAgent: _visionUa,
+      extra: {
+        'deviceMake': 'Apple',
+        'deviceModel': 'RealityDevice17,1',
+        'osName': 'visionOS',
+        'osVersion': '26.5.23O471',
+      },
+    ),
+    (
+      name: 'ANDROID_VR',
+      version: '1.65.10',
+      clientId: '28',
+      userAgent:
+          'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; Quest 3) gzip',
+      extra: {
+        'deviceMake': 'Oculus',
+        'deviceModel': 'Quest 3',
+        'osName': 'Android',
+        'osVersion': '12L',
+        'androidSdkVersion': 32,
+      },
+    ),
+    (
+      name: 'IOS',
+      version: '20.10.4',
+      clientId: '5',
+      userAgent:
+          'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)',
+      extra: {
+        'deviceMake': 'Apple',
+        'deviceModel': 'iPhone16,2',
+        'osName': 'iPhone',
+        'osVersion': '18.3.2.22D82',
+      },
+    ),
+  ];
+
+  /// Which Innertube client an attempt starts from. Attempt 0 is
+  /// the normal path; the player bumps the attempt when every
+  /// candidate URL of the previous resolve failed to load, so a
+  /// retry hits a different client instead of the same flagged
+  /// one. Pure, unit-tested.
+  static int clientIndexForAttempt(int attempt) =>
+      attempt.clamp(0, innertubeClients.length - 1);
+
+  Future<YoutubeResolvedAudio?> _resolveInnertube(
+      String videoId, int clientIndex) async {
+    final client = innertubeClients[clientIndex];
+    for (var pass = 0; pass < 2; pass++) {
+      final visitor = await _fetchVisitorData(videoId, force: pass == 1);
+      final r = await http
+          .post(
+            Uri.https('www.youtube.com', '/youtubei/v1/player',
+                {'prettyPrint': 'false'}),
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': client.userAgent,
+              'X-YouTube-Client-Name': client.clientId,
+              'X-YouTube-Client-Version': client.version,
+              'Origin': 'https://www.youtube.com',
             },
-            'videoId': videoId,
-            'playbackContext': {
-              'contentPlaybackContext': {
-                'html5Preference': 'HTML5_PREF_WANTS',
+            body: jsonEncode({
+              'context': {
+                'client': {
+                  'clientName': client.name,
+                  'clientVersion': client.version,
+                  ...client.extra,
+                  'userAgent': client.userAgent,
+                  'hl': 'en',
+                  'gl': 'US',
+                  if (visitor != null) 'visitorData': visitor,
+                },
               },
-            },
-            'contentCheckOk': true,
-            'racyCheckOk': true,
-          }),
-        )
-        .timeout(const Duration(seconds: 20));
-    if (r.statusCode != 200) return null;
-    final data = jsonDecode(r.body);
-    if (data is! Map<String, dynamic>) return null;
-    final status = data['playabilityStatus']?['status'];
-    final parsed = parseInnertubePlayer(data);
-    if (parsed == null) {
-      if (status == 'UNPLAYABLE' &&
-          '${data['videoDetails']?['isLiveContent']}' == 'true') {
+              'videoId': videoId,
+              'playbackContext': {
+                'contentPlaybackContext': {
+                  'html5Preference': 'HTML5_PREF_WANTS',
+                },
+              },
+              'contentCheckOk': true,
+              'racyCheckOk': true,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return null;
+      final data = jsonDecode(r.body);
+      if (data is! Map<String, dynamic>) return null;
+      final status = data['playabilityStatus']?['status'];
+      final parsed = parseInnertubePlayer(data);
+      if (parsed == null) {
+        if (status == 'UNPLAYABLE' &&
+            '${data['videoDetails']?['isLiveContent']}' == 'true') {
+          throw const YoutubeAudioException(YoutubeAudioError.live);
+        }
+        // LOGIN_REQUIRED usually means the cached visitorData went
+        // stale: fetch a fresh one and retry this client once
+        // before moving on to the next client.
+        if (status == 'LOGIN_REQUIRED' && pass == 0) continue;
+        return null;
+      }
+      if (parsed.isLive) {
         throw const YoutubeAudioException(YoutubeAudioError.live);
       }
-      return null;
+      return YoutubeResolvedAudio(
+        videoId: videoId,
+        title: parsed.title,
+        channel: parsed.channel,
+        duration: parsed.duration,
+        thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+        streamUrl: parsed.url,
+        candidateUrls: parsed.urls,
+        expiresAt: DateTime.now().add(cacheTtl),
+      );
     }
-    if (parsed.isLive) {
-      throw const YoutubeAudioException(YoutubeAudioError.live);
-    }
-    return YoutubeResolvedAudio(
-      videoId: videoId,
-      title: parsed.title,
-      channel: parsed.channel,
-      duration: parsed.duration,
-      thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
-      streamUrl: parsed.url,
-      expiresAt: DateTime.now().add(cacheTtl),
-    );
+    return null;
   }
 
   /// Last-resort public resolvers (Piped, then Invidious). Each gets
@@ -408,24 +505,30 @@ class YoutubeAudioService {
   }
 
   Future<YoutubeResolvedAudio> resolve(String videoId,
-      {bool forceRefresh = false}) async {
+      {bool forceRefresh = false, int attempt = 0}) async {
     if (parseYouTubeVideoId(videoId) != videoId) {
       throw const YoutubeAudioException(YoutubeAudioError.invalidLink);
     }
     final cached = _cache[videoId];
     if (!forceRefresh && cached != null && cached.isFresh) return cached;
-    // 1) Innertube VISIONOS + visitorData (works where the
+    // 1) Innertube clients + visitorData (works where the
     //    youtube_explode clients get 403, e.g. long lofi mixes).
-    try {
-      final vision = await _resolveVisionOs(videoId);
-      if (vision != null) {
-        _cache[videoId] = vision;
-        return vision;
+    //    Start from the attempt's client so load-failure retries
+    //    rotate instead of re-asking a flagged client.
+    for (var i = clientIndexForAttempt(attempt);
+        i < innertubeClients.length;
+        i++) {
+      try {
+        final resolved = await _resolveInnertube(videoId, i);
+        if (resolved != null) {
+          _cache[videoId] = resolved;
+          return resolved;
+        }
+      } on YoutubeAudioException {
+        rethrow;
+      } catch (_) {
+        // try the next client
       }
-    } on YoutubeAudioException {
-      rethrow;
-    } catch (_) {
-      // fall through to the other resolvers
     }
     try {
       final video = await _client.videos.get(videoId).timeout(
@@ -483,14 +586,16 @@ class YoutubeAudioService {
       if (manifest.audioOnly.isEmpty) {
         throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
       }
-      final stream = manifest.audioOnly.withHighestBitrate();
+      final sorted = [...manifest.audioOnly]
+        ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
       final resolved = YoutubeResolvedAudio(
         videoId: videoId,
         title: video.title,
         channel: video.author,
         duration: video.duration,
         thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
-        streamUrl: stream.url,
+        streamUrl: sorted.first.url,
+        candidateUrls: [for (final stream in sorted) stream.url],
         expiresAt: DateTime.now().add(cacheTtl),
       );
       _cache[videoId] = resolved;

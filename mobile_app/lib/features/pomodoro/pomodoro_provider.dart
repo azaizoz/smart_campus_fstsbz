@@ -455,10 +455,10 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       musicLoading: _musicLoading,
       musicLoadFailed: _musicLoadFailed,
       musicPlaying: _musicPlayer.playing,
-      musicPosition:
-          _musicPreparing ? Duration.zero : _musicPlayer.position,
-      musicDuration:
-          _musicPreparing ? Duration.zero : (_musicPlayer.duration ?? Duration.zero),
+      musicPosition: _musicPreparing ? Duration.zero : _musicPlayer.position,
+      musicDuration: _musicPreparing
+          ? Duration.zero
+          : (_musicPlayer.duration ?? Duration.zero),
       musicVolume: _musicVolume,
       musicWithTimer: _musicWithTimer,
       ambientKind: _ambientKind,
@@ -1030,31 +1030,58 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       if (track.isYoutube) {
         _musicLoading = true;
         _emit();
-        var resolved = await _youtube.resolve(track.path);
-        // Refresh display metadata from YouTube (real title/channel).
-        track = MusicTrack(
-          path: track.path,
-          name: resolved.title,
-          artist: resolved.channel,
-          album: 'YouTube',
-          durationMs: resolved.duration?.inMilliseconds ?? track.durationMs,
-          source: 'youtube',
-          artworkUrl: resolved.thumbnailUrl,
-        );
-        _queue[index] = track;
-        _currentTrack = track;
-        try {
-          await _musicPlayer.setAudioSource(
-            AudioSource.uri(resolved.streamUrl),
+        // A single googlevideo URL intermittently answers 503
+        // while another format/client for the same video works,
+        // so: try every candidate URL, then re-resolve through
+        // the next Innertube client, before showing an error.
+        Object? lastLoadError;
+        var loaded = false;
+        for (var attempt = 0; attempt < 3 && !loaded; attempt++) {
+          YoutubeResolvedAudio resolved;
+          try {
+            resolved = await _youtube.resolve(track.path,
+                forceRefresh: attempt > 0, attempt: attempt);
+          } on YoutubeAudioException catch (e) {
+            // Permanent failures (live/private/bad link) will not
+            // heal by rotating clients; transient ones might.
+            if (e.kind == YoutubeAudioError.live ||
+                e.kind == YoutubeAudioError.unavailable ||
+                e.kind == YoutubeAudioError.invalidLink ||
+                attempt == 2) {
+              rethrow;
+            }
+            lastLoadError = e;
+            continue;
+          }
+          // Refresh display metadata from YouTube (real title).
+          track = MusicTrack(
+            path: track.path,
+            name: resolved.title,
+            artist: resolved.channel,
+            album: 'YouTube',
+            durationMs: resolved.duration?.inMilliseconds ?? track.durationMs,
+            source: 'youtube',
+            artworkUrl: resolved.thumbnailUrl,
           );
-        } catch (_) {
-          // Stream URL may have expired between resolve and load:
-          // re-resolve once and retry before giving up.
-          _youtube.invalidate(track.path);
-          resolved = await _youtube.resolve(track.path, forceRefresh: true);
-          await _musicPlayer.setAudioSource(
-            AudioSource.uri(resolved.streamUrl),
-          );
+          _queue[index] = track;
+          _currentTrack = track;
+          for (final url in resolved.urls) {
+            try {
+              await _musicPlayer
+                  .setAudioSource(AudioSource.uri(url))
+                  .timeout(const Duration(seconds: 25));
+              loaded = true;
+              break;
+            } catch (e) {
+              lastLoadError = e;
+              await _musicPlayer.stop();
+            }
+          }
+          if (!loaded) _youtube.invalidate(track.path);
+        }
+        if (!loaded) {
+          throw lastLoadError ??
+              const YoutubeAudioException(YoutubeAudioError.extractionFailed);
         }
         _musicLoading = false;
       } else if (track.isPhone) {
