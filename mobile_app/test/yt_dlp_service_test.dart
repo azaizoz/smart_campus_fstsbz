@@ -38,6 +38,15 @@ void main() {
     });
   });
 
+  test('streaming rotates m4a/webm fresh resolves', () {
+    expect(ytDlpStreamFormats.length, greaterThanOrEqualTo(3));
+    expect(ytDlpStreamFormats.first, contains('m4a'));
+    expect(ytDlpStreamFormats[1], 'ba/bestaudio');
+    final args = ytDlpResolveArgs('u', format: ytDlpStreamFormats.first);
+    expect(args[args.indexOf('-f') + 1], ytDlpStreamFormats.first);
+    expect(YtDlpService.cacheDirectory(), endsWith('/yt-cache'));
+  });
+
   test('download directory is Documents/MonCampus/Musique', () {
     expect(YtDlpService.downloadDirectory(),
         endsWith('/Documents/MonCampus/Musique'));

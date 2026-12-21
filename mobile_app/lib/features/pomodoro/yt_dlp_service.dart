@@ -53,11 +53,23 @@ double? parseYtDlpProgress(String line) {
 }
 
 /// Arguments for resolving the best audio stream + metadata.
-List<String> ytDlpResolveArgs(String url) => [
+/// Format selectors tried in order for streaming. A single
+/// googlevideo URL intermittently stalls in libmpv (load never
+/// completes, Sia/Mix 2026-12-21) while a fresh resolve or the
+/// other container (m4a/aac vs webm/opus) plays at once, so the
+/// player rotates through these instead of failing on one URL.
+const ytDlpStreamFormats = <String>[
+  'ba[ext=m4a]/140/ba/bestaudio',
+  'ba/bestaudio',
+  'ba[ext=m4a]/140/ba/bestaudio',
+  'ba/bestaudio',
+];
+
+List<String> ytDlpResolveArgs(String url, {String format = 'ba/bestaudio'}) => [
       '--no-playlist',
       '--no-warnings',
       '-f',
-      'ba/bestaudio',
+      format,
       '-j',
       url,
     ];
@@ -109,6 +121,16 @@ class YtDlpService {
     return '$home/Documents/MonCampus/Musique';
   }
 
+  /// ~/.cache/mon-campus/yt-cache — last-resort download-then-play
+  /// cache for short tracks whose stream URLs keep stalling.
+  static String cacheDirectory() {
+    final home = Platform.environment['HOME'] ?? '';
+    final xdg = Platform.environment['XDG_CACHE_HOME'];
+    final base =
+        (xdg != null && xdg.isNotEmpty) ? xdg : '$home/.cache/mon-campus';
+    return '$base/yt-cache';
+  }
+
   Future<String?> version() async {
     try {
       final result = await Process.run('yt-dlp', ['--version'])
@@ -124,11 +146,13 @@ class YtDlpService {
   Future<bool> isAvailable() async => await version() != null;
 
   /// Resolves [url] to metadata + the best audio stream URL.
-  Future<YtDlpInfo> resolve(String url) async {
+  Future<YtDlpInfo> resolve(String url,
+      {String format = 'ba/bestaudio'}) async {
     ProcessResult result;
     try {
-      result = await Process.run('yt-dlp', ytDlpResolveArgs(url))
-          .timeout(const Duration(seconds: 60));
+      result =
+          await Process.run('yt-dlp', ytDlpResolveArgs(url, format: format))
+              .timeout(const Duration(seconds: 60));
     } on ProcessException {
       throw const YtDlpException(YtDlpError.missing);
     } catch (_) {
