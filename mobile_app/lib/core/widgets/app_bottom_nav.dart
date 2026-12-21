@@ -14,13 +14,17 @@ enum AppTab { accueil, timetable, grades, more }
 /// V3 light animation (plan 19): the active bubble slides and morphs
 /// between icons with a 400ms spring curve, the icon scales up and
 /// the label crossfades. The bar keeps its current shape (not the
-/// V3 glass pill) — only the motion is new. The last slot is kept
-/// statically so the slide continues across screens (each screen
-/// builds its own bar). Reduced motion = instant.
+/// V3 glass pill) — only the motion is new. It is built once by the
+/// persistent shell (app_shell.dart); only the bubble morphs on tab
+/// switches. Reduced motion = instant.
 class AppBottomNav extends ConsumerStatefulWidget {
-  const AppBottomNav({super.key, required this.current});
+  const AppBottomNav({super.key, required this.current, this.onTab});
 
   final AppTab current;
+
+  /// Tab switch handler from the persistent shell. When null (bar
+  /// used standalone) taps fall back to plain route navigation.
+  final ValueChanged<int>? onTab;
 
   @override
   ConsumerState<AppBottomNav> createState() => _AppBottomNavState();
@@ -177,7 +181,13 @@ class _AppBottomNavState extends ConsumerState<AppBottomNav> {
                             active: widget.current == AppTab.accueil,
                             activeColor: activeColor,
                             inactiveColor: inactiveColor,
-                            onTap: () => context.go('/accueil'),
+                            onTap: () {
+                              if (widget.onTab != null) {
+                                widget.onTab!(0);
+                              } else {
+                                context.go('/accueil');
+                              }
+                            },
                           ),
                           _item(
                             context,
@@ -186,7 +196,13 @@ class _AppBottomNavState extends ConsumerState<AppBottomNav> {
                             active: widget.current == AppTab.timetable,
                             activeColor: activeColor,
                             inactiveColor: inactiveColor,
-                            onTap: () => context.go('/timetable'),
+                            onTap: () {
+                              if (widget.onTab != null) {
+                                widget.onTab!(1);
+                              } else {
+                                context.go('/timetable');
+                              }
+                            },
                           ),
                           const SizedBox(width: 76),
                           _item(
@@ -196,7 +212,13 @@ class _AppBottomNavState extends ConsumerState<AppBottomNav> {
                             active: widget.current == AppTab.grades,
                             activeColor: activeColor,
                             inactiveColor: inactiveColor,
-                            onTap: () => context.push('/matieres'),
+                            onTap: () {
+                              if (widget.onTab != null) {
+                                widget.onTab!(2);
+                              } else {
+                                context.go('/matieres');
+                              }
+                            },
                           ),
                           _item(
                             context,
@@ -205,7 +227,13 @@ class _AppBottomNavState extends ConsumerState<AppBottomNav> {
                             active: widget.current == AppTab.more,
                             activeColor: activeColor,
                             inactiveColor: inactiveColor,
-                            onTap: () => context.go('/plus'),
+                            onTap: () {
+                              if (widget.onTab != null) {
+                                widget.onTab!(3);
+                              } else {
+                                context.go('/plus');
+                              }
+                            },
                           ),
                         ],
                       ),

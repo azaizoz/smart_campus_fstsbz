@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
+import '../../core/responsive.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../attendance/presence_provider.dart';
 import '../auth/auth_provider.dart';
@@ -141,17 +141,19 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       );
     }
 
-    Widget sessionRow(TimetableEntry entry) {
+    Widget sessionRow(TimetableEntry entry, {int? day, bool compact = false}) {
+      final dateStr =
+          day == null ? selectedDateStr : _dateStr(_dateForDay(day));
+      final todayFlag = day == null ? isToday : day == now.weekday;
       ClassCancellation? cancelled;
       for (final c in state.cancellations) {
-        if (c.timetableEntryId == entry.id &&
-            c.occurrenceDate == selectedDateStr) {
+        if (c.timetableEntryId == entry.id && c.occurrenceDate == dateStr) {
           cancelled = c;
           break;
         }
       }
       final isCancelled = cancelled != null;
-      final isNow = isToday &&
+      final isNow = todayFlag &&
           !isCancelled &&
           nowMinute >= entry.startMinute &&
           nowMinute < entry.endMinute;
@@ -161,47 +163,48 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       // sessions and past unrecorded sessions show no dot.
       String? presenceStatus;
       if (role == 'student' && !isCancelled) {
-        presenceStatus = presence.statusFor(entry.id, selectedDateStr);
+        presenceStatus = presence.statusFor(entry.id, dateStr);
         final todayStr = _dateStr(DateTime(now.year, now.month, now.day));
-        final stillAhead = selectedDateStr.compareTo(todayStr) > 0 ||
-            (isToday && nowMinute < entry.endMinute);
+        final stillAhead = dateStr.compareTo(todayStr) > 0 ||
+            (todayFlag && nowMinute < entry.endMinute);
         if (presenceStatus == null && stillAhead) {
           presenceStatus = 'upcoming';
         }
       }
 
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.only(bottom: compact ? 10 : 16),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                width: 52,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 14),
-                    Text(
-                      _timeLabel(entry.startMinute),
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        color: textColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+              if (!compact)
+                SizedBox(
+                  width: 52,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 14),
+                      Text(
+                        _timeLabel(entry.startMinute),
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          color: textColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _timeLabel(entry.endMinute),
-                      textDirection: TextDirection.ltr,
-                      style:
-                          const TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        _timeLabel(entry.endMinute),
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                            color: AppColors.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+              if (!compact) const SizedBox(width: 8),
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
@@ -323,6 +326,17 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
+                              if (compact) ...[
+                                Text(
+                                  '${_timeLabel(entry.startMinute)} – ${_timeLabel(entry.endMinute)}',
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                      color: textColor,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                               Text(
                                 isAr
                                     ? entry.courseTitleAr
@@ -331,7 +345,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                   color:
                                       isCancelled ? AppColors.muted : textColor,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 18,
+                                  fontSize: compact ? 15 : 18,
                                   decoration: isCancelled
                                       ? TextDecoration.lineThrough
                                       : null,
@@ -383,14 +397,14 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                 SizedBox(
                                   width: double.infinity,
                                   child: FilledButton.icon(
-                                    onPressed: isCancelled && isToday
+                                    onPressed: isCancelled && todayFlag
                                         ? null
                                         : () => context.push(
                                             '/attendance/generate',
                                             extra: entry),
                                     icon: const Icon(Icons.qr_code_2),
                                     label: Text(
-                                      isCancelled && isToday
+                                      isCancelled && todayFlag
                                           ? (isAr
                                               ? 'الحصة ملغاة اليوم'
                                               : 'Séance annulée aujourd’hui')
@@ -416,7 +430,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     }
 
     return Scaffold(
-      bottomNavigationBar: const AppBottomNav(current: AppTab.timetable),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -487,88 +500,200 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      for (var day = 1; day <= 6; day++) ...[
-                        if (day > 1) const SizedBox(width: 8),
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => setState(() => _selectedDay = day),
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: day == _selectedDay
-                                    ? AppColors.teal
-                                    : cardColor,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: day == _selectedDay && !isDark
-                                      ? AppColors.ink
-                                      : borderColor,
-                                  width:
-                                      day == _selectedDay && !isDark ? 1.5 : 1,
-                                ),
-                                boxShadow: day == _selectedDay && !isDark
-                                    ? const [
-                                        BoxShadow(
-                                          color: AppColors.ink,
-                                          offset: Offset(3, 3),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (!isWideWidth(constraints.maxWidth)) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                for (var day = 1; day <= 6; day++) ...[
+                                  if (day > 1) const SizedBox(width: 8),
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () =>
+                                          setState(() => _selectedDay = day),
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: day == _selectedDay
+                                              ? AppColors.teal
+                                              : cardColor,
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color:
+                                                day == _selectedDay && !isDark
+                                                    ? AppColors.ink
+                                                    : borderColor,
+                                            width:
+                                                day == _selectedDay && !isDark
+                                                    ? 1.5
+                                                    : 1,
+                                          ),
+                                          boxShadow:
+                                              day == _selectedDay && !isDark
+                                                  ? const [
+                                                      BoxShadow(
+                                                        color: AppColors.ink,
+                                                        offset: Offset(3, 3),
+                                                      ),
+                                                    ]
+                                                  : null,
                                         ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    isAr
-                                        ? dayShortAr[day - 1]
-                                        : dayShortFr[day - 1],
-                                    style: TextStyle(
-                                      color: day == _selectedDay
-                                          ? AppColors.cream
-                                          : AppColors.muted,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _dateForDay(day)
-                                        .day
-                                        .toString()
-                                        .padLeft(2, '0'),
-                                    style: TextStyle(
-                                      color: day == _selectedDay
-                                          ? AppColors.cream
-                                          : textColor,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              isAr
+                                                  ? dayShortAr[day - 1]
+                                                  : dayShortFr[day - 1],
+                                              style: TextStyle(
+                                                color: day == _selectedDay
+                                                    ? AppColors.cream
+                                                    : AppColors.muted,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              _dateForDay(day)
+                                                  .day
+                                                  .toString()
+                                                  .padLeft(2, '0'),
+                                              style: TextStyle(
+                                                color: day == _selectedDay
+                                                    ? AppColors.cream
+                                                    : textColor,
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
+                              ],
+                            ),
+                            const SizedBox(height: 22),
+                            if (dayEntries.isEmpty)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 48),
+                                child: Center(
+                                  child: Text(
+                                    isAr
+                                        ? 'ما فماش حصص في النهار هذا'
+                                        : 'Aucune séance ce jour',
+                                    style:
+                                        const TextStyle(color: AppColors.muted),
+                                  ),
+                                ),
+                              )
+                            else
+                              for (final entry in dayEntries) sessionRow(entry),
+                          ],
+                        );
+                      }
+                      // Wide desktop: the whole week side by side,
+                      // one column per day (Lun-Sam), today highlighted.
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var day = 1; day <= 6; day++) ...[
+                            if (day > 1) const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  InkWell(
+                                    onTap: () =>
+                                        setState(() => _selectedDay = day),
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: day == now.weekday
+                                            ? AppColors.teal
+                                            : cardColor,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                            color: day == now.weekday && !isDark
+                                                ? AppColors.ink
+                                                : borderColor),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            isAr
+                                                ? dayShortAr[day - 1]
+                                                : dayShortFr[day - 1],
+                                            style: TextStyle(
+                                              color: day == now.weekday
+                                                  ? AppColors.cream
+                                                  : AppColors.muted,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _dateForDay(day)
+                                                .day
+                                                .toString()
+                                                .padLeft(2, '0'),
+                                            style: TextStyle(
+                                              color: day == now.weekday
+                                                  ? AppColors.cream
+                                                  : textColor,
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Builder(builder: (context) {
+                                    final entries = state.entries
+                                        .where((e) => e.dayOfWeek == day)
+                                        .toList()
+                                      ..sort((a, b) => a.startMinute
+                                          .compareTo(b.startMinute));
+                                    if (entries.isEmpty) {
+                                      return const Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 24),
+                                        child: Center(
+                                          child: Text('—',
+                                              style: TextStyle(
+                                                  color: AppColors.muted)),
+                                        ),
+                                      );
+                                    }
+                                    return Column(
+                                      children: [
+                                        for (final entry in entries)
+                                          sessionRow(entry,
+                                              day: day, compact: true),
+                                      ],
+                                    );
+                                  }),
+                                ],
                               ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
+                          ],
+                        ],
+                      );
+                    },
                   ),
-                  const SizedBox(height: 22),
-                  if (dayEntries.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 48),
-                      child: Center(
-                        child: Text(
-                          isAr
-                              ? 'ما فماش حصص في النهار هذا'
-                              : 'Aucune séance ce jour',
-                          style: const TextStyle(color: AppColors.muted),
-                        ),
-                      ),
-                    )
-                  else
-                    for (final entry in dayEntries) sessionRow(entry),
                 ],
               );
             },

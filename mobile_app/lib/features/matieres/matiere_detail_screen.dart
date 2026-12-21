@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/contracts/models.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
 import '../cours/cours_section.dart';
@@ -37,7 +36,6 @@ class MatiereDetailScreen extends ConsumerWidget {
         appBar: AppBar(
           title: Text(isAr ? 'المادة' : 'Matière'),
         ),
-        bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
         body: Center(
           child: Text(isAr ? 'المادة غير موجودة' : 'Matière introuvable'),
         ),
@@ -58,7 +56,6 @@ class MatiereDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
       ),
-      bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

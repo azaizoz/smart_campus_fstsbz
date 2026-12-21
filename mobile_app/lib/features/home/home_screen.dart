@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/contracts/models.dart';
+import '../../core/responsive.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/app_animations.dart';
 import '../../l10n/app_localizations.dart';
 import '../announcements/announcements_provider.dart';
@@ -631,7 +631,6 @@ class AccueilScreen extends ConsumerWidget {
         anns.announcements.isEmpty ? null : anns.announcements.first;
 
     return Scaffold(
-      bottomNavigationBar: const AppBottomNav(current: AppTab.accueil),
       body: RefreshIndicator(
         onRefresh: () async {
           await Future.wait([
@@ -668,179 +667,217 @@ class AccueilScreen extends ConsumerWidget {
                 _header(context, isAr, profile, unreadCount),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FadeSlideIn(
-                        blur: true,
-                        child: _nextCourseCard(context, isAr, next),
-                      ),
-                      if (role == 'student') ...[
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = isWideWidth(constraints.maxWidth);
+                      // Wide desktop dashboard: next course + shortcuts
+                      // on the left, Focus/calculator + « À ne pas
+                      // manquer » on the right. Narrow: same single
+                      // column as before, same order.
+                      final mainCol = <Widget>[
+                        FadeSlideIn(
+                          blur: true,
+                          child: _nextCourseCard(context, isAr, next),
+                        ),
+                        if (role == 'student') ...[
+                          const SizedBox(height: 16),
+                          _briefingEntry(context, ref, isAr, isDark),
+                        ],
                         const SizedBox(height: 16),
-                        _briefingEntry(context, ref, isAr, isDark),
-                      ],
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _quickTile(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _quickTile(
+                              context,
+                              icon: Icons.calendar_month_outlined,
+                              kind: 'blue',
+                              label: isAr ? 'جدول الأوقات' : 'Emploi du temps',
+                              onTap: () => context.go('/timetable'),
+                            ),
+                            const SizedBox(width: 12),
+                            _quickTile(
+                              context,
+                              icon: Icons.meeting_room_outlined,
+                              kind: 'pink',
+                              label: isAr ? 'قاعات فارغة' : 'Salles libres',
+                              onTap: () => context.push('/rooms/free'),
+                            ),
+                            const SizedBox(width: 12),
+                            _quickTile(
+                              context,
+                              icon: Icons.smart_toy_outlined,
+                              kind: 'lime',
+                              label: isAr ? 'المساعد الذكي' : 'Assistant IA',
+                              onTap: () => context.push('/chatbot'),
+                            ),
+                            const SizedBox(width: 12),
+                            _quickTile(
+                              context,
+                              icon: Icons.groups_outlined,
+                              kind: 'yellow',
+                              label: isAr ? 'النوادي' : 'Clubs',
+                              onTap: () => context.push('/clubs'),
+                            ),
+                          ],
+                        ),
+                      ];
+                      final sideCol = <Widget>[
+                        if (!wide && (role == 'student' || role == 'professor'))
+                          const SizedBox(height: 16),
+                        if (role == 'student' || role == 'professor') ...[
+                          _missRow(
                             context,
-                            icon: Icons.calendar_month_outlined,
-                            kind: 'blue',
-                            label: isAr ? 'جدول الأوقات' : 'Emploi du temps',
-                            onTap: () => context.go('/timetable'),
-                          ),
-                          const SizedBox(width: 12),
-                          _quickTile(
-                            context,
-                            icon: Icons.meeting_room_outlined,
-                            kind: 'pink',
-                            label: isAr ? 'قاعات فارغة' : 'Salles libres',
-                            onTap: () => context.push('/rooms/free'),
-                          ),
-                          const SizedBox(width: 12),
-                          _quickTile(
-                            context,
-                            icon: Icons.smart_toy_outlined,
+                            icon: Icons.timer_outlined,
                             kind: 'lime',
-                            label: isAr ? 'المساعد الذكي' : 'Assistant IA',
-                            onTap: () => context.push('/chatbot'),
+                            title: 'Focus / تركيز',
+                            subtitle: isAr
+                                ? 'Pomodoro + موسيقى للمراجعة'
+                                : 'Pomodoro + musique pour réviser',
+                            onTap: () => context.push('/pomodoro'),
                           ),
-                          const SizedBox(width: 12),
-                          _quickTile(
+                          _missRow(
                             context,
-                            icon: Icons.groups_outlined,
-                            kind: 'yellow',
-                            label: isAr ? 'النوادي' : 'Clubs',
-                            onTap: () => context.push('/clubs'),
+                            icon: Icons.calculate_outlined,
+                            kind: 'lime',
+                            title: isAr ? 'Calculatrice علمية' : 'Calculatrice',
+                            subtitle: isAr
+                                ? 'Casio · تخدم offline'
+                                : 'Casio · fonctionne offline',
+                            onTap: () => context.push('/calculator'),
                           ),
                         ],
-                      ),
-                      if (role == 'student' || role == 'professor') ...[
-                        const SizedBox(height: 16),
-                        _missRow(
-                          context,
-                          icon: Icons.timer_outlined,
-                          kind: 'lime',
-                          title: 'Focus / تركيز',
-                          subtitle: isAr
-                              ? 'Pomodoro + موسيقى للمراجعة'
-                              : 'Pomodoro + musique pour réviser',
-                          onTap: () => context.push('/pomodoro'),
+                        const SizedBox(height: 12),
+                        Text(
+                          isAr ? 'لا يفوتك' : 'À ne pas manquer',
+                          style: TextStyle(
+                            color: isDark ? AppColors.cream : AppColors.ink,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                          ),
                         ),
-                        _missRow(
-                          context,
-                          icon: Icons.calculate_outlined,
-                          kind: 'lime',
-                          title: isAr ? 'Calculatrice علمية' : 'Calculatrice',
-                          subtitle: isAr
-                              ? 'Casio · تخدم offline'
-                              : 'Casio · fonctionne offline',
-                          onTap: () => context.push('/calculator'),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      Text(
-                        isAr ? 'لا يفوتك' : 'À ne pas manquer',
-                        style: TextStyle(
-                          color: isDark ? AppColors.cream : AppColors.ink,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (nextExam != null)
-                        _missRow(
-                          context,
-                          icon: Icons.alarm_outlined,
-                          kind: 'yellow',
-                          title:
-                              '${(isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr).isNotEmpty ? (isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr) : nextExam.courseCode} — ${_examWhen(nextExam.date, isAr)}',
-                          subtitle: '${nextExam.start} · ${nextExam.roomLabel}',
-                          trailing: exams.remindedIds.contains(nextExam.id)
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.lime,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    isAr ? 'تم ✓' : 'Rappel ✓',
-                                    style: const TextStyle(
-                                      color: AppColors.ink,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                )
-                              : InkWell(
-                                  onTap: () async {
-                                    final err = await ref
-                                        .read(examsProvider.notifier)
-                                        .createReminder(nextExam);
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(err ??
-                                            (isAr
-                                                ? 'تمت إضافة التذكير'
-                                                : 'Rappel ajouté')),
-                                      ),
-                                    );
-                                  },
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: Container(
+                        const SizedBox(height: 14),
+                        if (nextExam != null)
+                          _missRow(
+                            context,
+                            icon: Icons.alarm_outlined,
+                            kind: 'yellow',
+                            title:
+                                '${(isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr).isNotEmpty ? (isAr ? nextExam.courseTitleAr : nextExam.courseTitleFr) : nextExam.courseCode} — ${_examWhen(nextExam.date, isAr)}',
+                            subtitle:
+                                '${nextExam.start} · ${nextExam.roomLabel}',
+                            trailing: exams.remindedIds.contains(nextExam.id)
+                                ? Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 14, vertical: 7),
                                     decoration: BoxDecoration(
-                                      color: AppColors.yellow,
+                                      color: AppColors.lime,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      isAr ? 'تذكير' : 'Rappel',
+                                      isAr ? 'تم ✓' : 'Rappel ✓',
                                       style: const TextStyle(
                                         color: AppColors.ink,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
                                       ),
                                     ),
+                                  )
+                                : InkWell(
+                                    onTap: () async {
+                                      final err = await ref
+                                          .read(examsProvider.notifier)
+                                          .createReminder(nextExam);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(err ??
+                                              (isAr
+                                                  ? 'تمت إضافة التذكير'
+                                                  : 'Rappel ajouté')),
+                                        ),
+                                      );
+                                    },
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.yellow,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        isAr ? 'تذكير' : 'Rappel',
+                                        style: const TextStyle(
+                                          color: AppColors.ink,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                          onTap: () => context.push('/exams'),
-                        ),
-                      if (role != 'admin')
-                        _missRow(
-                          context,
-                          icon: Icons.restaurant_outlined,
-                          kind: 'lime',
-                          title: isAr ? 'فطوري' : 'Ftouri',
-                          subtitle: isAr
-                              ? '${ftouri.balance} تذاكر متبقية'
-                              : '${ftouri.balance} tickets restants',
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.muted),
-                          onTap: () => context.push('/ftouri'),
-                        ),
-                      if (latestAnn != null)
-                        _missRow(
-                          context,
-                          icon: Icons.campaign_outlined,
-                          kind: 'blue',
-                          title: isAr
-                              ? 'إعلان الإدارة'
-                              : "Annonce de l'administration",
-                          subtitle: (isAr
-                                      ? latestAnn.titleAr
-                                      : latestAnn.titleFr)
-                                  .isNotEmpty
-                              ? (isAr ? latestAnn.titleAr : latestAnn.titleFr)
-                              : (isAr ? latestAnn.bodyAr : latestAnn.bodyFr),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: AppColors.muted),
-                          onTap: () => context.push('/announcements'),
-                        ),
-                    ],
+                            onTap: () => context.push('/exams'),
+                          ),
+                        if (role != 'admin')
+                          _missRow(
+                            context,
+                            icon: Icons.restaurant_outlined,
+                            kind: 'lime',
+                            title: isAr ? 'فطوري' : 'Ftouri',
+                            subtitle: isAr
+                                ? '${ftouri.balance} تذاكر متبقية'
+                                : '${ftouri.balance} tickets restants',
+                            trailing: const Icon(Icons.chevron_right,
+                                color: AppColors.muted),
+                            onTap: () => context.push('/ftouri'),
+                          ),
+                        if (latestAnn != null)
+                          _missRow(
+                            context,
+                            icon: Icons.campaign_outlined,
+                            kind: 'blue',
+                            title: isAr
+                                ? 'إعلان الإدارة'
+                                : "Annonce de l'administration",
+                            subtitle: (isAr
+                                        ? latestAnn.titleAr
+                                        : latestAnn.titleFr)
+                                    .isNotEmpty
+                                ? (isAr ? latestAnn.titleAr : latestAnn.titleFr)
+                                : (isAr ? latestAnn.bodyAr : latestAnn.bodyFr),
+                            trailing: const Icon(Icons.chevron_right,
+                                color: AppColors.muted),
+                            onTap: () => context.push('/announcements'),
+                          ),
+                      ];
+                      if (!wide) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [...mainCol, ...sideCol],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: mainCol,
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: sideCol,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],

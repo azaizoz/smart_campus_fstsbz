@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/responsive.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/widgets/load_error_view.dart';
 import '../../core/widgets/app_animations.dart';
 import '../auth/auth_provider.dart';
@@ -67,7 +67,6 @@ class MatieresScreen extends ConsumerWidget {
     final mention = _mention(generalAverage, isAr);
 
     return Scaffold(
-      bottomNavigationBar: const AppBottomNav(current: AppTab.grades),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => _reload(ref),
@@ -233,100 +232,105 @@ class MatieresScreen extends ConsumerWidget {
                       ),
                     )
                   else
-                    for (final (i, m) in matieres.indexed)
-                      FadeSlideIn(
-                        index: i,
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: borderColor),
-                            boxShadow: isDark
-                                ? null
-                                : const [
-                                    BoxShadow(
-                                      color: Color(0x0F000000),
-                                      blurRadius: 12,
-                                      offset: Offset(0, 4),
+                    ResponsiveCards(children: [
+                      for (final (i, m) in matieres.indexed)
+                        FadeSlideIn(
+                          index: i,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            decoration: BoxDecoration(
+                              color: cardColor,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: borderColor),
+                              boxShadow: isDark
+                                  ? null
+                                  : const [
+                                      BoxShadow(
+                                        color: Color(0x0F000000),
+                                        blurRadius: 12,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                            ),
+                            child: InkWell(
+                              onTap: () =>
+                                  context.push('/matieres/${m.courseId}'),
+                              borderRadius: BorderRadius.circular(24),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            (isAr ? m.titleAr : m.titleFr)
+                                                    .isNotEmpty
+                                                ? (isAr ? m.titleAr : m.titleFr)
+                                                : m.titleFr,
+                                            style: TextStyle(
+                                              color: textColor,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            _components(m, isAr),
+                                            style: const TextStyle(
+                                              color: AppColors.muted,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.person_outline,
+                                                  size: 15,
+                                                  color: AppColors.muted),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  isAr &&
+                                                          m.professorAr
+                                                              .isNotEmpty
+                                                      ? m.professorAr
+                                                      : m.professorFr,
+                                                  style: const TextStyle(
+                                                    color: AppColors.muted,
+                                                    fontSize: 13,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      _fmt(m.average),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: m.average == null
+                                            ? AppColors.muted
+                                            : textColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18,
+                                      ),
                                     ),
                                   ],
-                          ),
-                          child: InkWell(
-                            onTap: () =>
-                                context.push('/matieres/${m.courseId}'),
-                            borderRadius: BorderRadius.circular(24),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          (isAr ? m.titleAr : m.titleFr)
-                                                  .isNotEmpty
-                                              ? (isAr ? m.titleAr : m.titleFr)
-                                              : m.titleFr,
-                                          style: TextStyle(
-                                            color: textColor,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          _components(m, isAr),
-                                          style: const TextStyle(
-                                            color: AppColors.muted,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.person_outline,
-                                                size: 15,
-                                                color: AppColors.muted),
-                                            const SizedBox(width: 4),
-                                            Expanded(
-                                              child: Text(
-                                                isAr && m.professorAr.isNotEmpty
-                                                    ? m.professorAr
-                                                    : m.professorFr,
-                                                style: const TextStyle(
-                                                  color: AppColors.muted,
-                                                  fontSize: 13,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    _fmt(m.average),
-                                    textDirection: TextDirection.ltr,
-                                    style: TextStyle(
-                                      color: m.average == null
-                                          ? AppColors.muted
-                                          : textColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                    ]),
                 ],
               );
             },

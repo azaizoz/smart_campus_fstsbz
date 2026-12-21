@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/config/app_config.dart';
+import 'app_shell.dart';
 import '../core/contracts/models.dart';
 import '../features/attendance/qr_generator_screen.dart';
 import '../features/attendance/qr_scanner_screen.dart';
@@ -99,41 +100,77 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/login',
         builder: (context, state) => const LoginScreen(),
       ),
-      GoRoute(
-        path: '/accueil',
-        builder: (context, state) =>
-            ref.read(authProvider).profile?.role == 'professor'
-                ? const ProfHomeScreen()
-                : const AccueilScreen(),
-      ),
-      GoRoute(
-        path: '/timetable',
-        builder: (context, state) =>
-            ref.read(authProvider).profile?.role == 'professor'
-                ? ProfEmploiScreen(
-                    initialDay:
-                        int.tryParse(state.uri.queryParameters['day'] ?? ''),
-                    initialTab:
-                        state.uri.queryParameters['tab'] == 'devoirs' ? 1 : 0,
-                  )
-                : TimetableScreen(
-                    initialDay:
-                        int.tryParse(state.uri.queryParameters['day'] ?? ''),
+      // Persistent tab shell: Accueil · Emploi · Notes · Plus.
+      // The bottom bar is built once (AppShell) and pages keep
+      // their scroll/state in an IndexedStack on tab switches.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/accueil',
+                builder: (context, state) =>
+                    ref.read(authProvider).profile?.role == 'professor'
+                        ? const ProfHomeScreen()
+                        : const AccueilScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/timetable',
+                builder: (context, state) =>
+                    ref.read(authProvider).profile?.role == 'professor'
+                        ? ProfEmploiScreen(
+                            initialDay: int.tryParse(
+                                state.uri.queryParameters['day'] ?? ''),
+                            initialTab:
+                                state.uri.queryParameters['tab'] == 'devoirs'
+                                    ? 1
+                                    : 0,
+                          )
+                        : TimetableScreen(
+                            initialDay: int.tryParse(
+                                state.uri.queryParameters['day'] ?? ''),
+                          ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/matieres',
+                builder: (context, state) => const MatieresScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':courseId',
+                    builder: (context, state) => MatiereDetailScreen(
+                      courseId: state.pathParameters['courseId'] ?? '',
+                    ),
                   ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/plus',
+                builder: (context, state) =>
+                    ref.read(authProvider).profile?.role == 'professor'
+                        ? const ProfPlusScreen()
+                        : const PlusScreen(),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/grades',
         builder: (context, state) => const GradesScreen(),
-      ),
-      GoRoute(
-        path: '/matieres',
-        builder: (context, state) => const MatieresScreen(),
-      ),
-      GoRoute(
-        path: '/matieres/:courseId',
-        builder: (context, state) => MatiereDetailScreen(
-          courseId: state.pathParameters['courseId'] ?? '',
-        ),
       ),
       GoRoute(
         path: '/ftouri',
@@ -245,13 +282,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/outbox',
         builder: (context, state) => const OutboxScreen(),
-      ),
-      GoRoute(
-        path: '/plus',
-        builder: (context, state) =>
-            ref.read(authProvider).profile?.role == 'professor'
-                ? const ProfPlusScreen()
-                : const PlusScreen(),
       ),
       GoRoute(
         path: '/pomodoro',
