@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Local stack only: cleartext allowed solely to the Fedora PC on
+     Tailscale and the Android emulator host. Everything else stays
+     HTTPS-only. Selected for debug/profile builds, or for a release
+     build with MON_CAMPUS_LOCAL_STACK=true. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">100.118.104.5</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

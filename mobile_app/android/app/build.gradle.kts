@@ -33,6 +33,17 @@ android {
         checkReleaseBuilds = false
     }
 
+    sourceSets {
+        getByName("main") {
+            // Phase B: production builds forbid cleartext HTTP. A local
+            // stack build opts in explicitly and only whitelists the
+            // Tailscale PC + emulator hosts:
+            //   MON_CAMPUS_LOCAL_STACK=true flutter build apk --release ...
+            val localStack = System.getenv("MON_CAMPUS_LOCAL_STACK") == "true"
+            res.srcDir(if (localStack) "src/local/res" else "src/prod/res")
+        }
+    }
+
     buildTypes {
         release {
             // Signing with the debug keys for now, so the release APK installs.
