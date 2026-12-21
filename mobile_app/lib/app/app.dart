@@ -187,6 +187,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     final isAuthenticated = ref.watch(authProvider).isAuthenticated;
 
     return Stack(
+      alignment: Alignment.topLeft,
       children: [
         RepaintBoundary(
           key: ThemeReveal.boundaryKey,
