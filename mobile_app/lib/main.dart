@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -44,6 +44,12 @@ Future<void> main(List<String> args) async {
       // ships it in lib/): Fedora does not install libmpv by default, and
       // media_kit_libs_linux bundles nothing, so without this music and
       // YouTube silently fail on a stock Fedora.
+      // mpv file cache dir must exist/writable (mkv cache error).
+      try {
+        final cacheHome = Platform.environment['XDG_CACHE_HOME'] ??
+            '${Platform.environment['HOME'] ?? '.'}/.cache/mon-campus';
+        Directory('$cacheHome/mpv').createSync(recursive: true);
+      } catch (_) {}
       final exeDir = File(Platform.resolvedExecutable).parent.path;
       final bundledMpv = File('$exeDir/lib/libmpv.so.2');
       JustAudioMediaKit.ensureInitialized(

@@ -20,6 +20,7 @@ jobs:
         shell: pwsh
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           flutter config --enable-windows-desktop
           flutter pub get
