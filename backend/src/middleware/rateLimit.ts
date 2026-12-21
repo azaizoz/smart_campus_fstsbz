@@ -36,7 +36,7 @@ export function rateLimit(name:string,limit:number,windowMs:number,keyBy:'ip'|'a
 }
 const H=3600_000,D=24*H,M=60_000;
 export function phaseALimits(req:Request,res:Response,next:NextFunction){
-  const p=req.path,m=req.method;
+  const p=(req.baseUrl||"")+req.path,m=req.method;
   const run=(...mws:ReturnType<typeof rateLimit>[])=>{
     let i=0; const step=(err?:unknown)=>{ if(err||res.headersSent) return; const mw=mws[i++]; if(!mw) return next(); mw(req,res,step); }; step();
   };
