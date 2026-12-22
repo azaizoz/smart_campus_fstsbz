@@ -26,6 +26,7 @@ void main() {
       source: 'folder',
       durationMs: 100000);
   for (final (size, track) in [
+    (const Size(1440, 840), yt),
     (const Size(1366, 768), yt),
     (const Size(1920, 1080), yt),
     (const Size(1100, 600), local),

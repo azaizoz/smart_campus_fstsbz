@@ -293,12 +293,13 @@ class _BlurredArtwork extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // No ImageFiltered blur here: on his Fedora/Impeller OpenGLES
+    // stack it rendered as solid grey blocks covering the player.
+    // A darkened, scaled artwork under a heavy gradient gives the
+    // same Spotify feel with plain image compositing only.
     Widget blurred(Widget image) => RepaintBoundary(
           key: ValueKey('desktop-bg-${track.key}'),
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Transform.scale(scale: 1.3, child: image),
-          ),
+          child: Transform.scale(scale: 1.3, child: image),
         );
     const fallback = DecoratedBox(
       decoration: BoxDecoration(
@@ -350,7 +351,7 @@ class _BlurredArtwork extends ConsumerWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x59000000), Color(0xB3000000)],
+              colors: [Color(0xCC000000), Color(0xF2000000)],
             ),
           ),
         ),
