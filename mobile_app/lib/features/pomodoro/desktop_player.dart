@@ -255,6 +255,8 @@ class DesktopTrackArtwork extends ConsumerWidget {
         cacheWidth: (size * 2).round(),
         cacheHeight: (size * 2).round(),
         gaplessPlayback: true,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : placeholder,
         errorBuilder: (context, error, stack) => placeholder,
       ));
     }
@@ -272,6 +274,7 @@ class DesktopTrackArtwork extends ConsumerWidget {
             cacheWidth: (size * 2).round(),
             cacheHeight: (size * 2).round(),
             gaplessPlayback: true,
+            errorBuilder: (context, error, stack) => placeholder,
           ));
         },
       );
@@ -293,7 +296,7 @@ class _BlurredArtwork extends ConsumerWidget {
     Widget blurred(Widget image) => RepaintBoundary(
           key: ValueKey('desktop-bg-${track.key}'),
           child: ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Transform.scale(scale: 1.3, child: image),
           ),
         );
@@ -313,6 +316,8 @@ class _BlurredArtwork extends ConsumerWidget {
         if (track.isYoutube && track.artworkUrl.isNotEmpty)
           blurred(Image.network(
             track.artworkUrl,
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.cover,
             cacheWidth: 256,
             cacheHeight: 256,
@@ -329,7 +334,11 @@ class _BlurredArtwork extends ConsumerWidget {
               }
               return blurred(Image.memory(
                 bytes,
+                width: double.infinity,
+                height: double.infinity,
                 fit: BoxFit.cover,
+                errorBuilder: (context, error, stack) =>
+                    const SizedBox.expand(),
                 cacheWidth: 256,
                 cacheHeight: 256,
                 gaplessPlayback: true,
@@ -579,8 +588,8 @@ class _DesktopPlayerBar extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final showVolume = constraints.maxWidth >= 980;
-            final showQueueLabel = constraints.maxWidth >= 1240;
+            final showVolume = constraints.maxWidth >= 1500;
+            final showQueueLabel = constraints.maxWidth >= 1700;
             return Row(
               children: [
                 // Artwork + title: click opens the fullscreen player.
@@ -943,11 +952,11 @@ class _DesktopFullscreenPlayerState
                 final showQueue = constraints.maxWidth >= 980;
                 final queueWidth = constraints.maxWidth >= 1280 ? 360.0 : 310.0;
                 final discSize = math.max(
-                    120.0,
+                    96.0,
                     math.min(
                         400.0,
                         math.min(
-                            constraints.maxHeight * 0.42,
+                            constraints.maxHeight * 0.36,
                             constraints.maxWidth -
                                 (showQueue ? queueWidth : 0) -
                                 160)));
