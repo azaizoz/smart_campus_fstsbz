@@ -26,6 +26,88 @@ enum YoutubeAudioError {
   live, // live streams have no direct audio stream here
   extractionFailed, // YouTube changed something / anti-bot
   invalidLink,
+
+  /// Extraction worked but googlevideo refused the actual stream /
+  /// download request (HTTP 403/404/410/429/5xx from ExoPlayer or
+  /// from the download request). Distinct from [streamStalled]:
+  /// the server answered, it just said no.
+  streamRejected,
+
+  /// Extraction worked and nothing refused us, but the position
+  /// never advanced (or download bytes stopped arriving): the
+  /// stream stalled in buffering. This is the Sia « Snowman »
+  /// (UWCwaMY6Uo4) phone failure — resolved fine, never played.
+  streamStalled,
+}
+
+/// Stable diagnostic code for logcat. Codes only — signed
+/// googlevideo URLs are never logged.
+String youtubeAudioErrorLogCode(YoutubeAudioError kind) => switch (kind) {
+      YoutubeAudioError.noConnection => 'YT_NO_CONNECTION',
+      YoutubeAudioError.unavailable => 'YT_UNAVAILABLE',
+      YoutubeAudioError.live => 'YT_LIVE',
+      YoutubeAudioError.extractionFailed => 'YT_EXTRACTION_FAILED',
+      YoutubeAudioError.invalidLink => 'YT_INVALID_LINK',
+      YoutubeAudioError.streamRejected => 'YT_STREAM_REJECTED',
+      YoutubeAudioError.streamStalled => 'YT_STREAM_STALLED',
+    };
+
+/// How one playback / download attempt failed, for diagnostics and
+/// for picking the friendly message. [rejected] = googlevideo
+/// answered with an HTTP error; [stalled] = no answer / no
+/// progress within the bound; [other] = anything else.
+enum YoutubeFailureKind { rejected, stalled, other }
+
+extension YoutubeFailureKindLog on YoutubeFailureKind {
+  String get logCode => switch (this) {
+        YoutubeFailureKind.rejected => 'YT_STREAM_REJECTED',
+        YoutubeFailureKind.stalled => 'YT_STREAM_STALLED',
+        YoutubeFailureKind.other => 'YT_PLAYBACK_FAILED',
+      };
+
+  YoutubeAudioError get audioError => switch (this) {
+        YoutubeFailureKind.rejected => YoutubeAudioError.streamRejected,
+        YoutubeFailureKind.stalled => YoutubeAudioError.streamStalled,
+        YoutubeFailureKind.other => YoutubeAudioError.extractionFailed,
+      };
+}
+
+/// Classifies a player / HTTP failure. Pure, unit-tested.
+///
+/// ExoPlayer surfaces a googlevideo refusal as a PlayerException
+/// whose message carries e.g. `InvalidResponseCodeException:
+/// Response code: 403`; a stall surfaces as our own no-progress
+/// timeout. Keeping the two apart is what tells us whether to
+/// rotate clients (rejected) or download-then-play (stalled).
+YoutubeFailureKind classifyYoutubeFailure(Object? error) {
+  if (error == null) return YoutubeFailureKind.other;
+  if (error is YoutubeAudioException) {
+    return switch (error.kind) {
+      YoutubeAudioError.streamRejected => YoutubeFailureKind.rejected,
+      YoutubeAudioError.streamStalled => YoutubeFailureKind.stalled,
+      _ => YoutubeFailureKind.other,
+    };
+  }
+  if (error is TimeoutException) return YoutubeFailureKind.stalled;
+  final text = error.toString().toLowerCase();
+  if (text.contains('no progress') ||
+      text.contains('timed out') ||
+      text.contains('timeout') ||
+      text.contains('stalled')) {
+    return YoutubeFailureKind.stalled;
+  }
+  if (RegExp(r'(response code|http(?: status)?|status code)[: ]+'
+          r'(400|401|403|404|405|410|416|429|500|502|503|504)\b')
+      .hasMatch(text)) {
+    return YoutubeFailureKind.rejected;
+  }
+  // A bare ExoPlayer "Source error" is not proof of refusal (it
+  // also covers network IO failures), so it stays [other] unless
+  // an HTTP response code above already proved the rejection.
+  if (text.contains('invalidresponsecode') || text.contains('httpdatasource')) {
+    return YoutubeFailureKind.rejected;
+  }
+  return YoutubeFailureKind.other;
 }
 
 class YoutubeAudioException implements Exception {
@@ -53,8 +135,84 @@ String youtubeAudioErrorMessage(YoutubeAudioError kind, {required bool isAr}) {
     YoutubeAudioError.invalidLink => isAr
         ? 'الرابط هذا ما هوش رابط فيديو YouTube صحيح.'
         : "Ce lien n'est pas un lien vidéo YouTube valide.",
+    YoutubeAudioError.streamRejected => isAr
+        ? 'YouTube رفض يبعث الصوت توا. عاود جرّب بعد شوية، ولا اختار فيديو آخر.'
+        : "YouTube a refusé d'envoyer l'audio pour le moment. Réessaie dans un instant, ou choisis une autre vidéo.",
+    YoutubeAudioError.streamStalled => isAr
+        ? 'الصوت وقف وهو يتحضّر وما بداش. عاود جرّب، ولا شغّل من تليفونك.'
+        : "L'audio s'est arrêté pendant la préparation et n'a pas démarré. Réessaie, ou lance un morceau du téléphone.",
   };
 }
+
+/// One audio format of a resolved video. Keeping itag/mime (not
+/// just the URL) is what lets the Android download fallback pick
+/// itag 140 M4A specifically instead of saving WebM bytes into a
+/// `.m4a` file.
+class YoutubeStreamCandidate {
+  final Uri url;
+  final int? itag;
+  final String mimeType;
+  final int bitrate;
+
+  /// Declared file size when the resolver knows it (Innertube
+  /// contentLength / googlevideo `clen=`). Enables the chunked
+  /// download that avoids googlevideo throttling.
+  final int? contentLength;
+
+  const YoutubeStreamCandidate({
+    required this.url,
+    this.itag,
+    this.mimeType = '',
+    this.bitrate = 0,
+    this.contentLength,
+  });
+
+  /// Candidate derived from a bare URL: googlevideo URLs carry
+  /// `itag=` and `mime=` query parameters.
+  factory YoutubeStreamCandidate.fromUrl(Uri url) => YoutubeStreamCandidate(
+        url: url,
+        itag: int.tryParse(url.queryParameters['itag'] ?? ''),
+        mimeType: url.queryParameters['mime'] ?? '',
+        contentLength: int.tryParse(url.queryParameters['clen'] ?? ''),
+      );
+
+  int? get effectiveItag =>
+      itag ?? int.tryParse(url.queryParameters['itag'] ?? '');
+
+  bool get isItag140 => effectiveItag == 140;
+
+  int? get effectiveContentLength =>
+      contentLength ?? int.tryParse(url.queryParameters['clen'] ?? '');
+
+  bool get isM4a =>
+      isItag140 ||
+      mimeType.contains('audio/mp4') ||
+      (url.queryParameters['mime'] ?? '').contains('audio/mp4');
+}
+
+/// Picks the download candidate: itag 140 first, then any other
+/// M4A/AAC format. Returns null when only WebM/Opus is on offer —
+/// downloading that as `.m4a` would produce a file ExoPlayer may
+/// refuse, so the caller re-resolves instead. Pure, unit-tested.
+YoutubeStreamCandidate? pickYoutubeM4aCandidate(
+    Iterable<YoutubeStreamCandidate> candidates) {
+  YoutubeStreamCandidate? m4a;
+  for (final candidate in candidates) {
+    if (candidate.isItag140) return candidate;
+    m4a ??= candidate.isM4a ? candidate : null;
+  }
+  return m4a;
+}
+
+/// Download-then-play is only for short tracks: a 4-hour mix at
+/// itag-140 bitrate would be hundreds of MB on the phone. Unknown
+/// duration is not eligible (it might be that mix). Pure, tested.
+const youtubeDownloadMaxDuration = Duration(minutes: 20);
+
+bool youtubeDownloadFallbackEligible(Duration? duration) =>
+    duration != null &&
+    duration > Duration.zero &&
+    duration <= youtubeDownloadMaxDuration;
 
 /// A resolved, directly playable YouTube audio stream.
 class YoutubeResolvedAudio {
@@ -71,6 +229,9 @@ class YoutubeResolvedAudio {
   /// 2026-12-21 on long study mixes), so the player tries each
   /// candidate before giving up instead of trusting one URL.
   final List<Uri> candidateUrls;
+
+  /// Same formats as [candidateUrls], with itag/mime kept.
+  final List<YoutubeStreamCandidate> candidates;
   final DateTime expiresAt;
 
   const YoutubeResolvedAudio({
@@ -81,12 +242,324 @@ class YoutubeResolvedAudio {
     required this.thumbnailUrl,
     required this.streamUrl,
     this.candidateUrls = const [],
+    this.candidates = const [],
     required this.expiresAt,
   });
 
   List<Uri> get urls => candidateUrls.isNotEmpty ? candidateUrls : [streamUrl];
 
+  /// Formats with metadata; derived from the bare URLs when the
+  /// resolver did not supply any (public instances).
+  List<YoutubeStreamCandidate> get streamCandidates => candidates.isNotEmpty
+      ? candidates
+      : [for (final url in urls) YoutubeStreamCandidate.fromUrl(url)];
+
+  /// itag 140 (or other M4A) candidate for download-then-play.
+  YoutubeStreamCandidate? get m4aCandidate =>
+      pickYoutubeM4aCandidate(streamCandidates);
+
   bool get isFresh => DateTime.now().isBefore(expiresAt);
+}
+
+/// Offline copy naming: `<videoId>.m4a` + `<videoId>.json`
+/// sidecar (title/channel/duration/thumbnail) in app storage, so
+/// the local list can show it with a YouTube badge after a restart
+/// and deleting the row deletes both files. The YouTube list entry
+/// itself is separate: removing it never deletes the offline copy.
+String youtubeOfflineFileName(String videoId) => '$videoId.m4a';
+String youtubeOfflineSidecarName(String videoId) => '$videoId.json';
+
+/// Sidecar metadata for one offline YouTube download.
+class YoutubeOfflineMetadata {
+  final String videoId;
+  final String title;
+  final String channel;
+  final int durationMs;
+  final String artworkUrl;
+  final int downloadedAtSeconds;
+
+  const YoutubeOfflineMetadata({
+    required this.videoId,
+    required this.title,
+    this.channel = '',
+    this.durationMs = 0,
+    this.artworkUrl = '',
+    this.downloadedAtSeconds = 0,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'videoId': videoId,
+        'title': title,
+        'channel': channel,
+        'durationMs': durationMs,
+        'artworkUrl': artworkUrl,
+        'downloadedAtSeconds': downloadedAtSeconds,
+      };
+
+  static YoutubeOfflineMetadata? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final videoId = raw['videoId']?.toString() ?? '';
+    if (parseYouTubeVideoId(videoId) != videoId) return null;
+    return YoutubeOfflineMetadata(
+      videoId: videoId,
+      title: raw['title']?.toString() ?? 'YouTube',
+      channel: raw['channel']?.toString() ?? '',
+      durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
+      artworkUrl: raw['artworkUrl']?.toString() ?? '',
+      downloadedAtSeconds: (raw['downloadedAtSeconds'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Hard cap for one offline download. 20 min of itag 140
+/// (~128 kbps) is ~19 MB; 40 MB leaves headroom without letting a
+/// misreported duration fill the phone.
+const youtubeDownloadMaxBytes = 40 * 1024 * 1024;
+
+/// Smallest plausible M4A: anything tinier is an error page or a
+/// truncated stub, never a song.
+const youtubeDownloadMinBytes = 32 * 1024;
+
+/// Writes download [chunks] to [partFile] (the `.part` file),
+/// enforcing an idle timeout (bytes stopped = stalled), a size
+/// cap, and the expected length when the server declared one.
+/// Throws [YoutubeAudioException] with streamStalled /
+/// extractionFailed; the caller deletes the `.part` on failure
+/// and renames it to `.m4a` only after this returns. The byte
+/// count is returned. IO-only, unit-tested with a temp dir.
+Future<int> writeYoutubeDownloadPart(
+  Stream<List<int>> chunks,
+  File partFile, {
+  int? expectedBytes,
+  int maxBytes = youtubeDownloadMaxBytes,
+  Duration idleTimeout = const Duration(seconds: 20),
+  void Function(double progress)? onProgress,
+}) async {
+  final sink = partFile.openWrite();
+  var received = 0;
+  var lastReported = -1;
+  try {
+    await for (final chunk in chunks.timeout(idleTimeout)) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
+      }
+      sink.add(chunk);
+      if (expectedBytes != null && expectedBytes > 0 && onProgress != null) {
+        final percent = (received * 100 ~/ expectedBytes).clamp(0, 100);
+        if (percent != lastReported) {
+          lastReported = percent;
+          onProgress(received / expectedBytes);
+        }
+      }
+    }
+    await sink.flush();
+  } on TimeoutException {
+    throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+  } finally {
+    await sink.close();
+  }
+  if (received < youtubeDownloadMinBytes ||
+      (expectedBytes != null &&
+          expectedBytes > 0 &&
+          received != expectedBytes)) {
+    throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+  }
+  return received;
+}
+
+/// Chunk size for the ranged download below.
+const youtubeDownloadChunkBytes = 1024 * 1024;
+
+/// Downloads [candidate] (itag 140 M4A) to [destination] via a
+/// `.part` sibling, then renames it into place. A refused request
+/// (403/503/…) throws streamRejected, stopped bytes throw
+/// streamStalled — the same distinction as streaming. On any
+/// failure the `.part` is removed and a previous good copy at
+/// [destination] is left untouched.
+///
+/// When the size is known (googlevideo `clen=`), the file is
+/// fetched in 1 MB `range=` chunks, each on a fresh HTTP client:
+/// a plain full GET is throttled by googlevideo to about playback
+/// speed (Sia « Snowman », 2.7 MB, took 83 s from the PC), while
+/// fresh-client chunks took ~5 s for the same file. Reusing one
+/// client across chunks gets 403 after the first megabyte, hence
+/// the fresh client per chunk. If chunked fetching fails anyway,
+/// one plain full GET is tried before giving up — slow, but it is
+/// the path that works everywhere.
+Future<File> downloadYoutubeM4a({
+  required YoutubeStreamCandidate candidate,
+  required File destination,
+  http.Client? client,
+  void Function(double progress)? onProgress,
+  void Function(String code)? onDiagnostic,
+  Duration idleTimeout = const Duration(seconds: 20),
+}) async {
+  final partFile = File('${destination.path}.part');
+  try {
+    await destination.parent.create(recursive: true);
+    if (await partFile.exists()) await partFile.delete();
+    final total = candidate.effectiveContentLength;
+    if (total != null && total > youtubeDownloadMaxBytes) {
+      throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
+    }
+    if (total != null && total > youtubeDownloadChunkBytes) {
+      try {
+        await _downloadYoutubeChunked(
+          candidate: candidate,
+          partFile: partFile,
+          total: total,
+          client: client,
+          onProgress: onProgress,
+          idleTimeout: idleTimeout,
+        );
+      } on YoutubeAudioException {
+        // Chunked path refused/stalled: one plain full GET.
+        onDiagnostic?.call('YT_DOWNLOAD_CHUNK_FALLBACK');
+        if (await partFile.exists()) await partFile.delete();
+        await _downloadYoutubeWhole(
+          candidate: candidate,
+          partFile: partFile,
+          client: client,
+          onProgress: onProgress,
+          idleTimeout: idleTimeout,
+        );
+      }
+    } else {
+      await _downloadYoutubeWhole(
+        candidate: candidate,
+        partFile: partFile,
+        client: client,
+        onProgress: onProgress,
+        idleTimeout: idleTimeout,
+      );
+    }
+    if (await destination.exists()) await destination.delete();
+    return await partFile.rename(destination.path);
+  } on YoutubeAudioException {
+    rethrow;
+  } on SocketException {
+    throw const YoutubeAudioException(YoutubeAudioError.noConnection);
+  } on http.ClientException {
+    throw const YoutubeAudioException(YoutubeAudioError.noConnection);
+  } finally {
+    try {
+      if (await partFile.exists()) await partFile.delete();
+    } catch (_) {}
+  }
+}
+
+void _checkDownloadResponse(http.StreamedResponse response) {
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw YoutubeAudioException(
+      response.statusCode == 408
+          ? YoutubeAudioError.streamStalled
+          : YoutubeAudioError.streamRejected,
+    );
+  }
+  final contentType = response.headers['content-type'] ?? '';
+  if (contentType.contains('text/html') ||
+      contentType.contains('application/json')) {
+    // An error/consent page, not audio.
+    throw const YoutubeAudioException(YoutubeAudioError.streamRejected);
+  }
+}
+
+/// One plain full GET into [partFile] (throttled by googlevideo,
+/// but universally accepted).
+Future<void> _downloadYoutubeWhole({
+  required YoutubeStreamCandidate candidate,
+  required File partFile,
+  http.Client? client,
+  void Function(double progress)? onProgress,
+  required Duration idleTimeout,
+}) async {
+  final ownClient = client == null;
+  final effectiveClient = client ?? http.Client();
+  try {
+    final request = http.Request('GET', candidate.url)
+      ..headers.addAll(youtubePlaybackHeaders);
+    final response = await effectiveClient
+        .send(request)
+        .timeout(const Duration(seconds: 30), onTimeout: () {
+      throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+    });
+    _checkDownloadResponse(response);
+    await writeYoutubeDownloadPart(
+      response.stream,
+      partFile,
+      expectedBytes: response.contentLength,
+      idleTimeout: idleTimeout,
+      onProgress: onProgress,
+    );
+  } finally {
+    if (ownClient) effectiveClient.close();
+  }
+}
+
+/// Sequential 1 MB `range=` chunks into [partFile], fresh HTTP
+/// client per chunk (see [downloadYoutubeM4a]). Every chunk must
+/// arrive complete; a short or refused chunk throws so the
+/// caller can fall back to the plain GET.
+Future<void> _downloadYoutubeChunked({
+  required YoutubeStreamCandidate candidate,
+  required File partFile,
+  required int total,
+  http.Client? client,
+  void Function(double progress)? onProgress,
+  required Duration idleTimeout,
+}) async {
+  final sink = partFile.openWrite();
+  var received = 0;
+  try {
+    while (received < total) {
+      final end =
+          (received + youtubeDownloadChunkBytes - 1).clamp(0, total - 1);
+      final expected = end - received + 1;
+      final uri = candidate.url.replace(queryParameters: {
+        ...candidate.url.queryParameters,
+        'range': '$received-$end',
+      });
+      final ownClient = client == null;
+      final effectiveClient = client ?? http.Client();
+      var chunkBytes = 0;
+      try {
+        final request = http.Request('GET', uri)
+          ..headers.addAll(youtubePlaybackHeaders);
+        final response = await effectiveClient
+            .send(request)
+            .timeout(const Duration(seconds: 30), onTimeout: () {
+          throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+        });
+        _checkDownloadResponse(response);
+        try {
+          await for (final chunk in response.stream.timeout(idleTimeout)) {
+            chunkBytes += chunk.length;
+            if (chunkBytes > expected) {
+              throw const YoutubeAudioException(
+                  YoutubeAudioError.extractionFailed);
+            }
+            sink.add(chunk);
+          }
+        } on TimeoutException {
+          throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+        }
+      } finally {
+        if (ownClient) effectiveClient.close();
+      }
+      if (chunkBytes != expected) {
+        throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+      }
+      received += chunkBytes;
+      onProgress?.call(received / total);
+    }
+    await sink.flush();
+  } finally {
+    await sink.close();
+  }
+  if (received != total || received < youtubeDownloadMinBytes) {
+    throw const YoutubeAudioException(YoutubeAudioError.streamStalled);
+  }
 }
 
 /// One YouTube search result (metadata only, no stream yet).
@@ -229,6 +702,7 @@ const invidiousInstances = <String>[
 ({
   Uri url,
   List<Uri> urls,
+  List<YoutubeStreamCandidate> candidates,
   String title,
   String channel,
   Duration? duration,
@@ -254,19 +728,28 @@ const invidiousInstances = <String>[
       final aMp4 = '${a['mimeType']}'.contains('mp4') ? 0 : 1;
       final bMp4 = '${b['mimeType']}'.contains('mp4') ? 0 : 1;
       if (aMp4 != bMp4) return aMp4.compareTo(bMp4);
-      return ((b['bitrate'] as num? ?? 0))
-          .compareTo(a['bitrate'] as num? ?? 0);
+      return ((b['bitrate'] as num? ?? 0)).compareTo(a['bitrate'] as num? ?? 0);
     });
   if (audio.isEmpty) return null;
   final urls = <Uri>[];
+  final candidates = <YoutubeStreamCandidate>[];
   for (final f in audio) {
     final uri = Uri.parse('${f['url']}');
-    if (!urls.contains(uri)) urls.add(uri);
+    if (urls.contains(uri)) continue;
+    urls.add(uri);
+    candidates.add(YoutubeStreamCandidate(
+      url: uri,
+      itag: (f['itag'] as num?)?.toInt() ?? int.tryParse('${f['itag'] ?? ''}'),
+      mimeType: '${f['mimeType'] ?? ''}',
+      bitrate: (f['bitrate'] as num?)?.toInt() ?? 0,
+      contentLength: int.tryParse('${f['contentLength'] ?? ''}'),
+    ));
   }
   final len = int.tryParse('${details['lengthSeconds'] ?? ''}');
   return (
     url: urls.first,
     urls: urls,
+    candidates: candidates,
     title: '${details['title'] ?? ''}',
     channel: '${details['author'] ?? ''}',
     duration: len == null ? null : Duration(seconds: len),
@@ -274,37 +757,66 @@ const invidiousInstances = <String>[
   );
 }
 
-/// Best audio URL from a Piped /streams response. Pure, tested.
-Uri? parsePipedAudio(Map<String, dynamic> data) {
+/// Best audio candidate from a Piped /streams response: itag 140 /
+/// M4A first (plays everywhere, downloadable), then bitrate.
+/// Pure, tested.
+YoutubeStreamCandidate? parsePipedCandidate(Map<String, dynamic> data) {
   final streams = data['audioStreams'];
   if (streams is! List) return null;
-  Map? best;
-  for (final f in streams.whereType<Map>()) {
-    final url = '${f['url'] ?? ''}';
-    if (url.isEmpty) continue;
-    if (best == null ||
-        (f['bitrate'] as num? ?? 0) > (best['bitrate'] as num? ?? 0)) {
-      best = f;
-    }
-  }
-  return best == null ? null : Uri.parse('${best['url']}');
+  final candidates = <YoutubeStreamCandidate>[
+    for (final f in streams.whereType<Map>())
+      if ('${f['url'] ?? ''}'.isNotEmpty)
+        YoutubeStreamCandidate(
+          url: Uri.parse('${f['url']}'),
+          itag: (f['itag'] as num?)?.toInt() ??
+              int.tryParse('${f['itag'] ?? ''}'),
+          mimeType: '${f['mimeType'] ?? f['format'] ?? ''}'
+                  .toUpperCase()
+                  .contains('M4A')
+              ? 'audio/mp4'
+              : '${f['mimeType'] ?? ''}',
+          bitrate: (f['bitrate'] as num?)?.toInt() ?? 0,
+          contentLength: (f['contentLength'] as num?)?.toInt(),
+        ),
+  ];
+  if (candidates.isEmpty) return null;
+  final m4a = pickYoutubeM4aCandidate(candidates);
+  if (m4a != null) return m4a;
+  candidates.sort((a, b) => b.bitrate.compareTo(a.bitrate));
+  return candidates.first;
+}
+
+/// Best audio URL from a Piped /streams response. Pure, tested.
+Uri? parsePipedAudio(Map<String, dynamic> data) =>
+    parsePipedCandidate(data)?.url;
+
+/// Best audio candidate from an Invidious /api/v1/videos
+/// response: itag 140 / M4A first, then bitrate. Pure, tested.
+YoutubeStreamCandidate? parseInvidiousCandidate(Map<String, dynamic> data) {
+  final formats = data['adaptiveFormats'];
+  if (formats is! List) return null;
+  final candidates = <YoutubeStreamCandidate>[
+    for (final f in formats.whereType<Map>())
+      if ('${f['type'] ?? ''}'.startsWith('audio/') &&
+          '${f['url'] ?? ''}'.isNotEmpty)
+        YoutubeStreamCandidate(
+          url: Uri.parse('${f['url']}'),
+          itag: int.tryParse('${f['itag'] ?? ''}'),
+          mimeType: '${f['type'] ?? ''}',
+          bitrate: int.tryParse('${f['bitrate'] ?? ''}') ?? 0,
+          contentLength: int.tryParse('${f['clen'] ?? ''}'),
+        ),
+  ];
+  if (candidates.isEmpty) return null;
+  final m4a = pickYoutubeM4aCandidate(candidates);
+  if (m4a != null) return m4a;
+  candidates.sort((a, b) => b.bitrate.compareTo(a.bitrate));
+  return candidates.first;
 }
 
 /// Best audio URL from an Invidious /api/v1/videos response. Tested.
-Uri? parseInvidiousAudio(Map<String, dynamic> data) {
-  final formats = data['adaptiveFormats'];
-  if (formats is! List) return null;
-  Map? best;
-  for (final f in formats.whereType<Map>()) {
-    final type = '${f['type'] ?? ''}';
-    final url = '${f['url'] ?? ''}';
-    if (!type.startsWith('audio/') || url.isEmpty) continue;
-    final br = int.tryParse('${f['bitrate'] ?? ''}') ?? 0;
-    final bestBr = int.tryParse('${best?['bitrate'] ?? ''}') ?? 0;
-    if (best == null || br > bestBr) best = f;
-  }
-  return best == null ? null : Uri.parse('${best['url']}');
-}
+Uri? parseInvidiousAudio(Map<String, dynamic> data) =>
+    parseInvidiousCandidate(data)?.url;
 
 class YoutubeAudioService {
   YoutubeExplode? _yt;
@@ -482,6 +994,7 @@ class YoutubeAudioService {
         thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
         streamUrl: parsed.url,
         candidateUrls: parsed.urls,
+        candidates: parsed.candidates,
         expiresAt: DateTime.now().add(cacheTtl),
       );
     }
@@ -492,7 +1005,8 @@ class YoutubeAudioService {
   /// a short timeout; all failing just falls through to the
   /// friendly error. Metadata comes from oEmbed-free defaults: the
   /// caller keeps the list title when these are empty.
-  Future<Uri?> _resolveViaPublicInstances(String videoId) async {
+  Future<YoutubeStreamCandidate?> _resolveViaPublicInstances(
+      String videoId) async {
     for (final host in pipedInstances) {
       try {
         final r = await http
@@ -501,8 +1015,8 @@ class YoutubeAudioService {
         if (r.statusCode != 200) continue;
         final data = jsonDecode(r.body);
         if (data is Map<String, dynamic>) {
-          final url = parsePipedAudio(data);
-          if (url != null) return url;
+          final candidate = parsePipedCandidate(data);
+          if (candidate != null) return candidate;
         }
       } catch (_) {}
     }
@@ -514,8 +1028,8 @@ class YoutubeAudioService {
         if (r.statusCode != 200) continue;
         final data = jsonDecode(r.body);
         if (data is Map<String, dynamic>) {
-          final url = parseInvidiousAudio(data);
-          if (url != null) return url;
+          final candidate = parseInvidiousCandidate(data);
+          if (candidate != null) return candidate;
         }
       } catch (_) {}
     }
@@ -578,15 +1092,16 @@ class YoutubeAudioService {
       }
       if (manifest == null) {
         // 3) Public Piped/Invidious instances as last resort.
-        final publicUrl = await _resolveViaPublicInstances(videoId);
-        if (publicUrl != null) {
+        final publicCandidate = await _resolveViaPublicInstances(videoId);
+        if (publicCandidate != null) {
           final resolved = YoutubeResolvedAudio(
             videoId: videoId,
             title: video.title,
             channel: video.author,
             duration: video.duration,
             thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
-            streamUrl: publicUrl,
+            streamUrl: publicCandidate.url,
+            candidates: [publicCandidate],
             expiresAt: DateTime.now().add(cacheTtl),
           );
           _cache[videoId] = resolved;
@@ -604,8 +1119,7 @@ class YoutubeAudioService {
       if (manifest.audioOnly.isEmpty) {
         throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
       }
-      final sorted = [...manifest.audioOnly]
-        ..sort((a, b) {
+      final sorted = [...manifest.audioOnly]..sort((a, b) {
           final aMp4 = a.codec.mimeType.contains('mp4') ? 0 : 1;
           final bMp4 = b.codec.mimeType.contains('mp4') ? 0 : 1;
           if (aMp4 != bMp4) return aMp4.compareTo(bMp4);
@@ -619,6 +1133,16 @@ class YoutubeAudioService {
         thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
         streamUrl: sorted.first.url,
         candidateUrls: [for (final stream in sorted) stream.url],
+        candidates: [
+          for (final stream in sorted)
+            YoutubeStreamCandidate(
+              url: stream.url,
+              itag: stream.tag,
+              mimeType: stream.codec.mimeType,
+              bitrate: stream.bitrate.bitsPerSecond,
+              contentLength: stream.size.totalBytes,
+            ),
+        ],
         expiresAt: DateTime.now().add(cacheTtl),
       );
       _cache[videoId] = resolved;

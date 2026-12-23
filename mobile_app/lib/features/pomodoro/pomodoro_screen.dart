@@ -1544,6 +1544,19 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       ),
       child: Icon(Icons.music_note, color: _colInk, size: 21),
     );
+    // Offline YouTube download: its thumbnail, decoded small.
+    if (track.source == 'youtube-download' && track.artworkUrl.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.network(track.artworkUrl,
+            width: 42,
+            height: 42,
+            cacheWidth: 88,
+            cacheHeight: 88,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) => placeholder),
+      );
+    }
     if (!track.isPhone) return placeholder;
     return FutureBuilder<Uint8List?>(
       future: ref.read(pomodoroProvider.notifier).trackArtwork(track),
@@ -1588,7 +1601,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       final isCurrent = i == state.currentTrackIndex;
       final subtitle = [
         if (track.artist.isNotEmpty) track.artist,
-        if (track.album.isNotEmpty) track.album,
+        if (track.source == 'youtube-download')
+          'offline'
+        else if (track.album.isNotEmpty)
+          track.album,
         if (track.artist.isEmpty && track.album.isEmpty)
           isAr
               ? (isDesktop ? 'من المجلّد' : 'من التليفون')
@@ -1618,13 +1634,35 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(track.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: _text(isDark),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15)),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(track.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: _text(isDark),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15)),
+                        ),
+                        if (track.source == 'youtube-download') ...[
+                          SizedBox(width: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF0000),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: const Text('YouTube',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ],
+                    ),
                     Text(subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1973,18 +2011,22 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                      state.musicLoading
+                      state.youtubeDownloading
                           ? (isAr
-                              ? 'نحضّرو الصوت من YouTube…'
-                              : "Préparation de l'audio YouTube…")
-                          : state.currentTrack?.isYoutube == true
-                              ? '${state.currentTrack!.artist.isEmpty ? 'YouTube' : state.currentTrack!.artist} · YouTube'
-                              : state.currentTrack != null &&
-                                      state.currentTrack!.artist.isNotEmpty
-                                  ? '${state.currentTrack!.artist} · offline'
-                                  : (isAr
-                                      ? 'من التليفون · offline'
-                                      : 'Téléphone · offline'),
+                              ? 'ننزّلو الصوت باش يخدم offline…${state.youtubeDownloadProgress == null ? '' : ' ${(state.youtubeDownloadProgress! * 100).round()}%'}'
+                              : "Téléchargement de l'audio pour l'écoute offline…${state.youtubeDownloadProgress == null ? '' : ' ${(state.youtubeDownloadProgress! * 100).round()}%'}")
+                          : state.musicLoading
+                              ? (isAr
+                                  ? 'نحضّرو الصوت من YouTube…'
+                                  : "Préparation de l'audio YouTube…")
+                              : state.currentTrack?.isYoutube == true
+                                  ? '${state.currentTrack!.artist.isEmpty ? 'YouTube' : state.currentTrack!.artist} · YouTube'
+                                  : state.currentTrack != null &&
+                                          state.currentTrack!.artist.isNotEmpty
+                                      ? '${state.currentTrack!.artist} · offline'
+                                      : (isAr
+                                          ? 'من التليفون · offline'
+                                          : 'Téléphone · offline'),
                       style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.65),
                           fontSize: 12.5)),
