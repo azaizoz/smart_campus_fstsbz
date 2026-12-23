@@ -105,7 +105,12 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
   // (default when headers are set) stalls on googlevideo streams,
   // which regressed YouTube to stuck 'Preparation' on mobile in
   // v1.3.11+ when playback headers were added.
-  final AudioPlayer player = AudioPlayer(useProxyForRequestHeaders: false);
+  // Not final: a stalled googlevideo load poisons ExoPlayer the
+  // same way it poisons libmpv on desktop — every later load can
+  // inherit the stall — so [resetPlayer] swaps in a fresh player
+  // between attempts while this handler (and its media session /
+  // notification) stays the same.
+  AudioPlayer player = AudioPlayer(useProxyForRequestHeaders: false);
 
   MusicControlCallback? _onPlay;
   MusicControlCallback? _onPause;
@@ -121,10 +126,42 @@ class MusicAudioHandler extends BaseAudioHandler with SeekHandler {
   StreamSubscription<PlaybackEvent>? _eventSub;
 
   MusicAudioHandler() {
+    _subscribeToPlayer();
+  }
+
+  void _subscribeToPlayer() {
     _eventSub = player.playbackEventStream.listen(
       (_) => _broadcast(),
       onError: (_) => _broadcast(),
     );
+  }
+
+  /// Throws the current ExoPlayer away and starts clean, keeping
+  /// the media session, notification and bound callbacks. Called
+  /// between YouTube attempts (and before download-then-play) so
+  /// a stalled/rejected googlevideo load cannot poison the next
+  /// candidate or the local file after it. The old player is
+  /// stopped with a bound — a hung stop must not hang the retry —
+  /// then disposed without awaiting it.
+  Future<void> resetPlayer({double? volume}) async {
+    final old = player;
+    await _eventSub?.cancel();
+    player = AudioPlayer(useProxyForRequestHeaders: false);
+    _subscribeToPlayer();
+    if (volume != null) {
+      try {
+        await player.setVolume(volume);
+      } catch (_) {}
+    }
+    _broadcast();
+    unawaited(() async {
+      try {
+        await old.stop().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      try {
+        await old.dispose();
+      } catch (_) {}
+    }());
   }
 
   void bind({

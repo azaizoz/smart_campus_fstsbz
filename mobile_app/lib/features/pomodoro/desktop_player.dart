@@ -18,15 +18,14 @@ import 'pomodoro_provider.dart';
 /// * Everywhere else a Messenger-like bubble (62px) floats over the
 ///   app whenever a track is loaded (playing or paused): draggable,
 ///   snaps to the nearest edge with a light spring (320ms,
-///   transform/opacity only, no blur), tap expands a mini-player
-///   (seek, shuffle, repeat, volume, queue, fullscreen, close),
-///   drag onto the ✕ target — or the mini-player close button —
-///   hides it until the next track or the next play.
+///   transform/opacity only, no blur), tap is play/pause only
+///   (no mini-player page), drag onto the ✕ target hides it
+///   until the next track or the next play.
 /// * Fullscreen is the existing gradient player (no blur, no grey
 ///   blocks). The audio engine and YouTube extraction are untouched:
 ///   this file only changes where the controls live.
 /// * Keyboard (desktop): Espace play/pause, ←/→ seek ∓10s,
-///   ↑/↓ volume, Échap closes fullscreen / mini-player. Shortcuts
+///   ↑/↓ volume, Échap closes fullscreen. Shortcuts
 ///   never fire while typing in a text field.
 ///
 /// Integration: app.dart wraps the whole app in
@@ -76,7 +75,6 @@ class DesktopPlayerShell extends ConsumerStatefulWidget {
 
 class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
   bool _expanded = false; // fullscreen
-  bool _miniOpen = false;
   bool _dragging = false;
   Offset? _bubblePos; // top-left; null = default bottom-end corner
   String? _dismissedKey; // track key the bubble was hidden for
@@ -122,11 +120,8 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
     final notifier = ref.read(pomodoroProvider.notifier);
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      if ((_expanded || _miniOpen) && event is KeyDownEvent) {
-        setState(() {
-          _expanded = false;
-          _miniOpen = false;
-        });
+      if (_expanded && event is KeyDownEvent) {
+        setState(() => _expanded = false);
         return true;
       }
       return false;
@@ -159,10 +154,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
   }
 
   void _hideBubble(String? trackKey) {
-    setState(() {
-      _dismissedKey = trackKey;
-      _miniOpen = false;
-    });
+    setState(() => _dismissedKey = trackKey);
   }
 
   @override
@@ -213,8 +205,6 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
         final bubbleCenter =
             pos + const Offset(musicBubbleSize / 2, musicBubbleSize / 2);
         final nearDismiss = (bubbleCenter - dismissCenter).distance < 76;
-        final bubbleOnRight = bubbleCenter.dx > size.width / 2;
-        final miniWidth = math.min(348.0, size.width - 24);
         return Stack(
           children: [
             Column(
@@ -283,7 +273,8 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                   key: const ValueKey('music-bubble'),
                   state: state,
                   dragging: _dragging,
-                  onTap: () => setState(() => _miniOpen = !_miniOpen),
+                  onTap: () =>
+                      ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onLongPress: () =>
                       ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onDragStart: () => setState(() {
@@ -319,24 +310,6 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                       );
                     });
                   },
-                ),
-              ),
-            // Mini-player expanded from the bubble.
-            if (showBubble && _miniOpen)
-              Positioned(
-                left: bubbleOnRight ? null : 12,
-                right: bubbleOnRight ? 12 : null,
-                bottom: phone ? 92 : 24,
-                width: miniWidth,
-                child: _BubbleMiniPlayer(
-                  key: const ValueKey('music-bubble-mini'),
-                  alignRight: bubbleOnRight,
-                  onClose: () => _hideBubble(track.key),
-                  onCollapse: () => setState(() => _miniOpen = false),
-                  onFullscreen: () => setState(() {
-                    _miniOpen = false;
-                    _expanded = true;
-                  }),
                 ),
               ),
             Positioned.fill(
@@ -375,7 +348,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
 
 /// Messenger-like floating bubble: circular artwork, progress ring,
 /// play/pause badge. Drag moves it (edge snap + ✕ dismiss handled by
-/// the shell), tap expands the mini-player, long-press play/pause.
+/// the shell); tap (or long-press) is play/pause only.
 class _MusicBubble extends StatelessWidget {
   const _MusicBubble({
     super.key,
@@ -468,175 +441,6 @@ class _MusicBubble extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Mini-player expanded from the bubble: artwork + title, seek,
-/// transport (shuffle/repeat included), volume, queue, fullscreen,
-/// close (hides the bubble until next track/play). Spring scale +
-/// fade only — no blur, lite.
-class _BubbleMiniPlayer extends ConsumerStatefulWidget {
-  const _BubbleMiniPlayer({
-    super.key,
-    required this.alignRight,
-    required this.onClose,
-    required this.onCollapse,
-    required this.onFullscreen,
-  });
-
-  final bool alignRight;
-  final VoidCallback onClose;
-  final VoidCallback onCollapse;
-  final VoidCallback onFullscreen;
-
-  @override
-  ConsumerState<_BubbleMiniPlayer> createState() => _BubbleMiniPlayerState();
-}
-
-class _BubbleMiniPlayerState extends ConsumerState<_BubbleMiniPlayer>
-    with SingleTickerProviderStateMixin {
-  bool _queueOpen = false;
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: musicBubbleAnim,
-  )..forward();
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = ref.watch(pomodoroProvider);
-    final isAr = ref.watch(localeProvider).languageCode == 'ar';
-    final notifier = ref.read(pomodoroProvider.notifier);
-    final track = state.currentTrack;
-    if (track == null) return const SizedBox.shrink();
-    final curve = CurvedAnimation(parent: _anim, curve: Curves.easeOutBack);
-    return FadeTransition(
-      opacity: _anim,
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.82, end: 1).animate(curve),
-        alignment:
-            widget.alignRight ? Alignment.bottomRight : Alignment.bottomLeft,
-        child: Material(
-          color: AppColors.ink,
-          elevation: 14,
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppColors.lime, width: 1.5),
-            ),
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    DesktopTrackArtwork(track: track, size: 48),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(track.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5)),
-                          Text(
-                            state.musicLoading
-                                ? (isAr
-                                    ? 'نحضّرو الصوت…'
-                                    : "Préparation de l'audio…")
-                                : state.musicLoadFailed
-                                    ? (isAr
-                                        ? 'ما تخدمش الصوت — عاود'
-                                        : "L'audio n'a pas démarré")
-                                    : [
-                                        if (track.artist.isNotEmpty)
-                                          track.artist,
-                                        track.isYoutube ? 'YouTube' : 'offline',
-                                      ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.65),
-                                fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (state.musicLoadFailed)
-                      IconButton(
-                        onPressed: notifier.retryMusic,
-                        tooltip: isAr ? 'عاود' : 'Réessayer',
-                        icon: const Icon(Icons.refresh,
-                            color: AppColors.lime, size: 20),
-                      ),
-                    IconButton(
-                      onPressed: widget.onFullscreen,
-                      tooltip: isAr ? 'شاشة كاملة' : 'Plein écran',
-                      icon: const Icon(Icons.open_in_full,
-                          color: Colors.white, size: 20),
-                    ),
-                    IconButton(
-                      key: const ValueKey('music-bubble-close'),
-                      onPressed: widget.onClose,
-                      tooltip: isAr ? 'خبّي' : 'Masquer',
-                      icon: const Icon(Icons.close,
-                          color: Colors.white, size: 20),
-                    ),
-                  ],
-                ),
-                _SeekSlider(state: state, compact: true),
-                _TransportControls(state: state),
-                Row(
-                  children: [
-                    Expanded(child: _VolumeControl(state: state, width: 96)),
-                    IconButton(
-                      onPressed: () => setState(() => _queueOpen = !_queueOpen),
-                      tooltip: isAr ? 'قائمة الانتظار' : "File d'attente",
-                      icon: Icon(Icons.queue_music,
-                          color: _queueOpen ? AppColors.lime : Colors.white,
-                          size: 22),
-                    ),
-                    IconButton(
-                      onPressed: widget.onCollapse,
-                      tooltip: isAr ? 'صغّر' : 'Réduire',
-                      icon: const Icon(Icons.keyboard_arrow_down,
-                          color: Colors.white, size: 24),
-                    ),
-                  ],
-                ),
-                AnimatedSize(
-                  duration: musicBubbleAnim,
-                  curve: Curves.easeOutCubic,
-                  child: _queueOpen
-                      ? SizedBox(
-                          height: 208,
-                          child: DesktopQueuePanel(
-                            dark: true,
-                            tracks: state.queue,
-                            currentIndex: state.queueIndex,
-                            onPlay: notifier.playQueueIndex,
-                            onReorder: notifier.reorderQueue,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
           ),
         ),
       ),
