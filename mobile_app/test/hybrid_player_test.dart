@@ -10,6 +10,11 @@ class _Fake extends PomodoroNotifier {
     state = s;
   }
   void setS(PomodoroState s) => state = s;
+  int toggles = 0;
+  @override
+  Future<void> toggleMusic() async {
+    toggles++;
+  }
 }
 
 const _track = MusicTrack(
@@ -58,46 +63,31 @@ Future<_Fake> _pump(WidgetTester tester, Size size, String path,
 }
 
 void main() {
-  testWidgets('phone elsewhere: bubble, no bar; tap expands mini-player',
+  testWidgets('phone elsewhere: bubble, no bar; tap is play/pause only',
       (tester) async {
-    await _pump(tester, const Size(390, 844), '/home');
+    final fake = await _pump(tester, const Size(390, 844), '/home');
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktop-player-bar')), findsNothing);
-    expect(tester.takeException(), isNull);
-
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const ValueKey('music-bubble-mini')), findsOneWidget);
-    // seek + shuffle + repeat + volume + queue + fullscreen + close
-    expect(find.byType(Slider), findsWidgets);
-    expect(find.byIcon(Icons.shuffle), findsOneWidget);
-    expect(find.byIcon(Icons.repeat), findsOneWidget);
-    expect(find.byIcon(Icons.queue_music), findsOneWidget);
-    expect(find.byIcon(Icons.open_in_full), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    // Queue opens inside the mini-player without overflow.
-    await tester.tap(find.byIcon(Icons.queue_music));
+    expect(fake.toggles, 1);
+    expect(find.byKey(const ValueKey('music-bubble-mini')), findsNothing);
+    expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Autre morceau'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    // Fullscreen from the mini-player (phone size, gradient player).
-    await tester.tap(find.byIcon(Icons.open_in_full));
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byKey(const ValueKey('desktop-fullscreen-player')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey('music-bubble')), findsNothing);
+    expect(fake.toggles, 2);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop elsewhere: bubble, no bar', (tester) async {
-    await _pump(tester, const Size(1440, 840), '/emploi');
+  testWidgets('desktop elsewhere: bubble, no bar; tap is play/pause only',
+      (tester) async {
+    final fake = await _pump(tester, const Size(1440, 840), '/emploi');
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktop-player-bar')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const ValueKey('music-bubble-mini')), findsOneWidget);
+    expect(fake.toggles, 1);
+    expect(find.byKey(const ValueKey('music-bubble-mini')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -132,8 +122,8 @@ void main() {
     final before =
         tester.getTopLeft(find.byKey(const ValueKey('music-bubble')));
     expect(before.dx, greaterThan(300)); // default bottom-end corner
-    final gesture = await tester
-        .startGesture(tester.getCenter(find.byKey(const ValueKey('music-bubble'))));
+    final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('music-bubble'))));
     for (var i = 0; i < 10; i++) {
       await gesture.moveBy(const Offset(-26, -20));
       await tester.pump(const Duration(milliseconds: 16));
@@ -160,21 +150,5 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('mini-player close hides until playback restarts',
-      (tester) async {
-    final fake = await _pump(tester, const Size(390, 844), '/home',
-        state: _state(playing: false));
-    await tester.tap(find.byKey(const ValueKey('music-bubble')));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byKey(const ValueKey('music-bubble-close')));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const ValueKey('music-bubble')), findsNothing);
-    expect(find.byKey(const ValueKey('music-bubble-mini')), findsNothing);
-    fake.setS(_state(playing: true)); // play again -> bubble returns
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
   });
 }
