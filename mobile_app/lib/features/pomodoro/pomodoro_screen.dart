@@ -722,6 +722,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       return Scaffold(
         backgroundColor: isDark ? _colBgDark : _colCream,
         body: DesktopPlayerShell(
+          currentPath: '/pomodoro',
           child: Column(
             children: [
               _desktopTopBar(isAr, isDark, titles[_page].$1),

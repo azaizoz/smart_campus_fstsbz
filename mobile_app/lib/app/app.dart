@@ -188,6 +188,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isAuthenticated = ref.watch(authProvider).isAuthenticated;
+    final hidePlayer = ref.watch(authProvider).profile?.role == 'club_admin';
 
     return Stack(
       alignment: Alignment.topLeft,
@@ -217,22 +218,32 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
             // Content keeps a readable max width on wide windows.
             builder: (context, child) {
               if (child == null) return const SizedBox.shrink();
+              if (!isAuthenticated) return child;
               return LayoutBuilder(
                 builder: (context, constraints) {
-                  if (!isAuthenticated || constraints.maxWidth < 820) {
-                    return child;
-                  }
                   return ListenableBuilder(
                     listenable: router.routerDelegate,
                     builder: (context, _) {
                       final path =
                           router.routerDelegate.currentConfiguration.uri.path;
                       if (path == '/login' || path == '/register') return child;
+                      // Hybrid player: full bar only inside Focus
+                      // (embedded shell / phone card), floating
+                      // bubble on every other page, phone + desktop.
+                      if (constraints.maxWidth < 820) {
+                        return DesktopPlayerShell(
+                          currentPath: path,
+                          hideOnPomodoro: true,
+                          hidePlayer: hidePlayer,
+                          child: child,
+                        );
+                      }
                       return ColoredBox(
                         color: Theme.of(context).scaffoldBackgroundColor,
                         child: DesktopPlayerShell(
                           currentPath: path,
                           hideOnPomodoro: true,
+                          hidePlayer: hidePlayer,
                           child: Row(
                             children: [
                               // Material: the sidebar sits outside the Navigator,
