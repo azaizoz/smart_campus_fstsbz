@@ -852,7 +852,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   Future<void> _loadPhoneLibraryIfGranted() async {
     if (isDesktop) {
-      if (isLinuxDesktop) {
+      if (isDesktop) {
         _ytDlpAvailable = await _ytDlp.isAvailable();
         await _scanDownloads();
       }
@@ -969,7 +969,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   /// Linux: download a YouTube URL's audio (M4A, or MP3 when
   /// [mp3]) with progress + cancel; it appears in the local list.
   Future<void> downloadYouTubeAudio(String urlOrId, {required bool mp3}) async {
-    if (!isLinuxDesktop || _downloadHandle != null) return;
+    if (!isDesktop || _downloadHandle != null) return;
     final id = parseYouTubeVideoId(urlOrId);
     if (id == null) {
       _message = _isAr
@@ -1452,10 +1452,11 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       _currentTrackIndex = null;
     }
     _musicLoadFailed = false;
+    _musicLoading = false;
     _musicPreparing = true;
     _emit();
     try {
-      if (track.isYoutube && isLinuxDesktop) {
+      if (track.isYoutube && isDesktop) {
         // Linux: yt-dlp resolves the audio stream. One googlevideo
         // URL intermittently stalls in libmpv (setAudioSource never
         // completes / position stays 0) while a fresh resolve or
@@ -1730,6 +1731,14 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
           : (_isAr
               ? 'ما نجمناش نشغّلو « ${track.name} »، جرّب ملف آخر.'
               : 'Impossible de lire « ${track.name} », essaie un autre fichier.');
+    } finally {
+      // A stale YouTube attempt must never leave its loading state
+      // on the track that replaced it (phone, 2026-12-23); only
+      // the current generation owns the flags.
+      if (!stale()) {
+        _musicLoading = false;
+        _musicPreparing = false;
+      }
     }
     _emit();
   }

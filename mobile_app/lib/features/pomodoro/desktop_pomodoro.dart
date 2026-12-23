@@ -1565,7 +1565,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
                       ? ref.read(pomodoroProvider.notifier).toggleMusic()
                       : _playYtVideo(isAr, video),
                 ),
-                if (isLinuxDesktop)
+                if (isDesktop)
                   IconButton(
                     icon: Icon(Icons.download_outlined,
                         color: _colTeal, size: 22),
@@ -1700,7 +1700,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
             ),
           ],
         ),
-        if (isLinuxDesktop &&
+        if (isDesktop &&
             (pastedId != null ||
                 state.ytDlpDownloading ||
                 state.ytDlpAvailable == false)) ...[
@@ -1721,8 +1721,8 @@ extension _DesktopPomodoro on _PomodoroScreenState {
                       Expanded(
                         child: Text(
                           isAr
-                              ? 'yt-dlp موش مركّب، يلزم للتشغيل والتنزيل من YouTube على Linux. ركّبو بـ: sudo dnf install yt-dlp'
-                              : "yt-dlp n'est pas installé, il faut l'installer pour lire et télécharger depuis YouTube sur Linux : sudo dnf install yt-dlp",
+                              ? 'yt-dlp موش موجود، يلزم للتشغيل والتنزيل من YouTube. على Linux ركّبو بـ sudo dnf install yt-dlp، وعلى Windows عاود ركّب Mon Campus.'
+                              : "yt-dlp est introuvable, il faut pour lire et télécharger depuis YouTube. Linux : sudo dnf install yt-dlp ; Windows : réinstalle Mon Campus.",
                           style: TextStyle(
                               color: _text(isDark), fontSize: 13, height: 1.35),
                         ),

@@ -2,14 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// Linux-only YouTube audio through the system `yt-dlp` binary.
+/// Desktop YouTube audio through yt-dlp (system on Linux,
+/// bundled yt-dlp.exe + ffmpeg.exe next to the app on Windows).
 ///
 /// youtube_explode_dart proved unreliable on Linux (stuck
 /// "Préparation de l'audio", 2026-12-21), so on Linux the app
 /// shells out to yt-dlp instead: resolve the best audio stream for
 /// direct playback in media_kit, or download it (M4A by default,
 /// MP3 on request) into ~/Documents/MonCampus/Musique where it
-/// joins the local music list. Mobile and Windows never call this.
+/// joins the local music list. Mobile never calls this.
 enum YtDlpError { missing, failed, cancelled }
 
 class YtDlpException implements Exception {
@@ -93,7 +94,7 @@ List<String> ytDlpDownloadArgs(String url, String directory,
       '--embed-thumbnail',
       '--add-metadata',
       '-o',
-      '$directory/%(title)s [%(id)s].%(ext)s',
+      '$directory${Platform.pathSeparator}%(title)s [%(id)s].%(ext)s',
       '--print',
       'after_move:filepath',
       url,
@@ -112,11 +113,35 @@ class YtDlpDownload {
 }
 
 class YtDlpService {
-  static const installCommand = 'sudo dnf install yt-dlp';
+  static String get installCommand => Platform.isWindows
+      ? 'réinstalle Mon Campus (yt-dlp.exe manquant)'
+      : 'sudo dnf install yt-dlp';
+
+  /// Bundled binary next to the executable on Windows; system
+  /// yt-dlp on Linux (and PATH fallback on Windows).
+  static String get executable {
+    if (Platform.isWindows) {
+      final dir = File(Platform.resolvedExecutable).parent.path;
+      final bundled = '$dir\\yt-dlp.exe';
+      if (File(bundled).existsSync()) return bundled;
+      return 'yt-dlp.exe';
+    }
+    return 'yt-dlp';
+  }
+
+  static String? get _ffmpegLocation {
+    if (!Platform.isWindows) return null;
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    return File('$dir\\ffmpeg.exe').existsSync() ? dir : null;
+  }
 
   /// ~/Documents/MonCampus/Musique — downloaded audio lives here
   /// and is scanned into the local music list.
   static String downloadDirectory() {
+    if (Platform.isWindows) {
+      final profile = Platform.environment['USERPROFILE'] ?? '';
+      return '$profile\\Documents\\MonCampus\\Musique';
+    }
     final home = Platform.environment['HOME'] ?? '';
     return '$home/Documents/MonCampus/Musique';
   }
@@ -124,6 +149,12 @@ class YtDlpService {
   /// ~/.cache/mon-campus/yt-cache — last-resort download-then-play
   /// cache for short tracks whose stream URLs keep stalling.
   static String cacheDirectory() {
+    if (Platform.isWindows) {
+      final local = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['TEMP'] ??
+          '';
+      return '$local\\MonCampus\\yt-cache';
+    }
     final home = Platform.environment['HOME'] ?? '';
     final xdg = Platform.environment['XDG_CACHE_HOME'];
     final base =
@@ -133,7 +164,7 @@ class YtDlpService {
 
   Future<String?> version() async {
     try {
-      final result = await Process.run('yt-dlp', ['--version'])
+      final result = await Process.run(executable, ['--version'])
           .timeout(const Duration(seconds: 10));
       if (result.exitCode != 0) return null;
       final v = (result.stdout as String).trim();
@@ -151,7 +182,7 @@ class YtDlpService {
     ProcessResult result;
     try {
       result =
-          await Process.run('yt-dlp', ytDlpResolveArgs(url, format: format))
+          await Process.run(executable, ytDlpResolveArgs(url, format: format))
               .timeout(const Duration(seconds: 60));
     } on ProcessException {
       throw const YtDlpException(YtDlpError.missing);
@@ -204,8 +235,10 @@ class YtDlpService {
     await Directory(directory).create(recursive: true);
     Process process;
     try {
-      process = await Process.start(
-          'yt-dlp', ytDlpDownloadArgs(url, directory, mp3: mp3));
+      final args = ytDlpDownloadArgs(url, directory, mp3: mp3);
+      final ffmpeg = _ffmpegLocation;
+      if (ffmpeg != null) args.insertAll(0, ['--ffmpeg-location', ffmpeg]);
+      process = await Process.start(executable, args);
     } on ProcessException {
       throw const YtDlpException(YtDlpError.missing);
     }
@@ -223,7 +256,7 @@ class YtDlpService {
         onProgress?.call(progress);
       } else if (line.trim().isNotEmpty &&
           !line.startsWith('[') &&
-          line.contains('/')) {
+          (line.contains('/') || line.contains('\\'))) {
         // --print after_move:filepath
         finalPath = line.trim();
       }
