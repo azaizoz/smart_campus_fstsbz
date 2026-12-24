@@ -197,6 +197,25 @@ void main() {
           ['a']);
     });
 
+    test('phone cache round-trip, system audio dropped', () {
+      const tracks = [
+        MusicTrack(path: 'content://1', name: 'A', source: 'phone', mediaId: 1, relativePath: 'Music/'),
+        MusicTrack(path: 'content://2', name: 'B', source: 'phone', mediaId: 2, relativePath: 'Android/media/'),
+        MusicTrack(path: '/x.mp3', name: 'C'),
+      ];
+      final back = decodePhoneTrackCache(encodePhoneTrackCache(tracks));
+      expect(back.map((t) => t.name), ['A']);
+      expect(decodePhoneTrackCache(null), isEmpty);
+      expect(decodePhoneTrackCache('broken'), isEmpty);
+    });
+
+    test('music scroll offset sanitized', () {
+      expect(sanitizeMusicScrollOffset(null), 0);
+      expect(sanitizeMusicScrollOffset(-5), 0);
+      expect(sanitizeMusicScrollOffset(double.nan), 0);
+      expect(sanitizeMusicScrollOffset(123.5), 123.5);
+    });
+
     test('server payload parsing: missing list vs empty list', () {
       expect(parseServerYtVideos({'exists': false, 'videos': []}), isNull);
       expect(parseServerYtVideos({'exists': false, 'videos': null}), isNull);

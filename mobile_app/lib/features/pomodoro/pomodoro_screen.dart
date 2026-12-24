@@ -107,6 +107,44 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   int _musicTab = 0; // 0 téléphone, 1 YouTube, 2 ambiance
   String _search = '';
 
+  // Music-list scroll positions, restored per account + tab so
+  // leaving and reopening Musique lands where the student was.
+  final ScrollController _localScroll = ScrollController();
+  final ScrollController _ytScroll = ScrollController();
+  String? _scrollUid;
+  Timer? _scrollSaveTimer;
+  static const _kMusicScroll = 'pomodoro_music_scroll_v1';
+
+  void _restoreMusicScroll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final uid = await UserScope.activeUid(prefs);
+    _scrollUid = uid;
+    for (final (tab, controller) in [(0, _localScroll), (1, _ytScroll)]) {
+      final saved = sanitizeMusicScrollOffset(
+          prefs.getDouble('${UserScope.key(_kMusicScroll, uid)}_$tab'));
+      if (saved > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (controller.hasClients) {
+            controller.jumpTo(saved.clamp(
+                0, controller.position.maxScrollExtent));
+          }
+        });
+      }
+    }
+  }
+
+  void _saveMusicScroll(int tab, ScrollController controller) {
+    if (!controller.hasClients) return;
+    final offset = sanitizeMusicScrollOffset(controller.offset);
+    _scrollSaveTimer?.cancel();
+    _scrollSaveTimer = Timer(const Duration(milliseconds: 350), () async {
+      final prefs = await SharedPreferences.getInstance();
+      final uid = _scrollUid ?? await UserScope.activeUid(prefs);
+      await prefs.setDouble(
+          '${UserScope.key(_kMusicScroll, uid)}_$tab', offset);
+    });
+  }
+
   // Desktop-only UI state (see desktop_pomodoro.dart).
   final TextEditingController _taskController = TextEditingController();
   String _tableSort = 'playlist'; // playlist|title|artist|album|duration
@@ -152,6 +190,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   void initState() {
     super.initState();
     _loadYtVideos();
+    _localScroll.addListener(() => _saveMusicScroll(0, _localScroll));
+    _ytScroll.addListener(() => _saveMusicScroll(1, _ytScroll));
+    _restoreMusicScroll();
     if (widget.professorMode) _profMusicDefault();
   }
 
@@ -268,6 +309,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
   @override
   void dispose() {
+    _scrollSaveTimer?.cancel();
+    _localScroll.dispose();
+    _ytScroll.dispose();
     _taskController.dispose();
     _ytSyncTimer?.cancel();
     // Flush any pending list sync before leaving the screen.
@@ -1847,6 +1891,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       )
                     : canDrag
                         ? ReorderableListView.builder(
+                            scrollController: _localScroll,
                             scrollCacheExtent:
                                 const ScrollCacheExtent.pixels(400),
                             buildDefaultDragHandles: false,
@@ -1860,6 +1905,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             ),
                           )
                         : ListView.builder(
+                            controller: _localScroll,
                             scrollCacheExtent:
                                 const ScrollCacheExtent.pixels(400),
                             itemExtent: 64,
@@ -2464,6 +2510,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         )
                       : searching
                           ? ListView.builder(
+                              controller: _ytScroll,
                               scrollCacheExtent:
                                   const ScrollCacheExtent.pixels(600),
                               itemCount: videos.length + 1,
@@ -2476,6 +2523,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                                       draggable: false),
                             )
                           : ReorderableListView.builder(
+                              scrollController: _ytScroll,
                               scrollCacheExtent:
                                   const ScrollCacheExtent.pixels(600),
                               buildDefaultDragHandles: false,

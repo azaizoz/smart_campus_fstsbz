@@ -351,6 +351,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   static const _kPlaylist = 'pomodoro_playlist'; // base, uid-scoped at use
   static const _kPrefs = 'pomodoro_prefs'; // base, uid-scoped at use
   static const _kTasks = 'pomodoro_tasks'; // base, uid-scoped at use
+  static const _kPhoneCache = 'pomodoro_phone_cache_v1';
   static const _musicChannel =
       MethodChannel('tn.fstsbz.moncampus/music_library');
 
@@ -446,6 +447,13 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
             .where((t) => t.path.isNotEmpty)
             .toList();
       }
+      // Cached phone library: instant list on reopen, no query.
+      _phoneTracks = decodePhoneTrackCache(
+          await UserScope.readMigrating(prefs, _kPhoneCache, _uid));
+      if (_phoneTracks.isNotEmpty) {
+        _libraryStatus = MusicLibraryStatus.granted;
+        _libraryAsked = true;
+      }
       final prefsJson = await UserScope.readMigrating(prefs, _kPrefs, _uid);
       if (prefsJson != null) {
         final map = jsonDecode(prefsJson) as Map<String, dynamic>;
@@ -467,7 +475,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
             .toList();
         _libraryAsked = map['musicLibraryAsked'] == true;
         _musicFolderPath = map['musicFolderPath'] as String?;
-        if (_libraryAsked) _libraryStatus = MusicLibraryStatus.denied;
+        if (_libraryAsked && _phoneTracks.isEmpty) {
+          _libraryStatus = MusicLibraryStatus.denied;
+        }
       }
       final tasksJson = await UserScope.readMigrating(prefs, _kTasks, _uid);
       if (tasksJson != null) {
@@ -520,6 +530,8 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       // MediaStore, the manual order (keys) keeps their arrangement.
       await prefs.setString(await _scoped(prefs, _kPlaylist),
           jsonEncode(_pickedTracks.map((t) => t.toJson()).toList()));
+      await prefs.setString(await _scoped(prefs, _kPhoneCache),
+          encodePhoneTrackCache(_phoneTracks));
       await prefs.setString(await _scoped(prefs, _kTasks),
           jsonEncode(_tasks.map((t) => t.toJson()).toList()));
       await prefs.setString(
@@ -934,8 +946,16 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     try {
       final granted =
           await _musicChannel.invokeMethod<bool>('hasPermission') ?? false;
-      if (granted) {
+      if (granted && _phoneTracks.isEmpty) {
+        // First load only; afterwards the cache carries the list
+        // and the refresh button re-reads the phone on demand.
         await _queryPhoneLibrary();
+      } else if (!granted && _phoneTracks.isNotEmpty) {
+        _phoneTracks = [];
+        _libraryStatus = MusicLibraryStatus.denied;
+        _rebuildPlaylist();
+        _emit();
+        await _persist();
       }
     } catch (_) {
       // No channel (tests / other platform): picked files still work.
@@ -1355,6 +1375,7 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         .toList());
     _libraryStatus = MusicLibraryStatus.granted;
     _rebuildPlaylist();
+    await _persist();
   }
 
   /// Album artwork bytes for a phone song, null when it has none.

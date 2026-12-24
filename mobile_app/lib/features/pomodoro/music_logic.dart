@@ -146,6 +146,35 @@ bool isExcludedAudioPath(String? path) {
 List<MusicTrack> excludeSystemAudioTracks(List<MusicTrack> tracks) =>
     tracks.where((t) => !t.isExcludedSystemAudio).toList();
 
+/// Phone-library cache: encoded once after a MediaStore query so
+/// reopening Musique shows the list instantly instead of querying
+/// (and showing 0 + a spinner) every time. Refresh stays manual.
+String encodePhoneTrackCache(List<MusicTrack> tracks) =>
+    jsonEncode(tracks.where((t) => t.isPhone).map((t) => t.toJson()).toList());
+
+List<MusicTrack> decodePhoneTrackCache(String? raw) {
+  if (raw == null || raw.isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return excludeSystemAudioTracks(decoded
+        .whereType<Map>()
+        .map((m) => MusicTrack.fromJson(Map<String, dynamic>.from(m)))
+        .where((t) => t.isPhone && t.path.isNotEmpty)
+        .toList());
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Saved music-list scroll offset, clamped to a sane range.
+double sanitizeMusicScrollOffset(double? value) {
+  if (value == null || value.isNaN || value.isInfinite || value < 0) {
+    return 0;
+  }
+  return value > 1000000 ? 1000000 : value;
+}
+
 /// Orders [tracks] for display / playback queue.
 ///
 /// Manual mode follows [manualOrder] (track keys); songs missing from
