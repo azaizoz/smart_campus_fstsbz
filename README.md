@@ -4,138 +4,222 @@
   <img src="mobile_app/assets/logo-mark.png" alt="Mon Campus logo" width="180">
 </p>
 
-Mon Campus is the digital campus platform for students, professors, club
-admins and the administration of the **Faculty of Sciences and Technologies
-of Sidi Bouzid (FST Sidi Bouzid), Tunisia**.
+<p align="center">
+  <strong>One app for students, professors, club admins and the administration
+  of the Faculty of Sciences and Technologies of Sidi Bouzid (FSTSBZ), Tunisia.</strong>
+</p>
 
-Built for the **IZ Academy hackathon (5–6 December 2026)**, then extended
-with a full V2: course PDFs with an AI companion, real clubs, Pomodoro with
-music, Android home-screen widgets and a dedicated professor interface.
+<p align="center">
+  <a href="https://github.com/azaizoz/smart_campus_fstsbz/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/azaizoz/smart_campus_fstsbz"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Linux-blue">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-Dart-02569B">
+</p>
 
-- 📱 **Mobile app (Android, Flutter)** — separate interfaces per role:
-  student, professor, club admin
-- 🖥️ **Admin / Professor dashboard (web, React)** — administration and professors
-- ⚙️ **Backend (Node/Express + Firebase Admin SDK)** — every sensitive
-  action is checked server-side
-- 🗄️ **Firebase** (Auth, Firestore, FCM) + **Supabase Storage** for course PDFs
+Mon Campus replaces scattered timetables, paper attendance, hard-to-find course
+PDFs and unofficial club channels with one connected system: a Flutter app
+(Android, Windows and Linux from the same codebase), a Node/Express backend,
+a React administration dashboard, Firebase Auth/Firestore/FCM and private
+Supabase storage for course PDFs.
 
-## Try it now
+Built for the **IZ Academy hackathon (5–6 December 2026)** and developed since
+into a complete V2 used with real FSTSBZ data — including the full SI2-Gr1
+semester-1 timetable (27 sessions) and 44 published course PDFs.
+
+**Current release: [v1.3.22](https://github.com/azaizoz/smart_campus_fstsbz/releases/tag/v1.3.22)**
+(24 December 2026).
+
+## Download
+
+| Platform | File | Size | Install |
+|---|---|---|---|
+| 🤖 Android | [`mon-campus-v1.3.22-android.apk`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-android.apk) | ~35 MB | Download the APK and install it (allow installs from your browser/files app if Android asks). If Android reports a signing conflict with an older build, uninstall the old one first. |
+| 🪟 Windows | [`mon-campus-v1.3.22-windows-x64.zip`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-windows-x64.zip) | ~95 MB | Unzip anywhere and run `mon_campus.exe`. If SmartScreen warns, choose **More info → Run anyway**. The zip bundles `yt-dlp.exe` and `ffmpeg.exe` next to the app for YouTube audio/download. |
+| 🐧 Linux | [`mon-campus-v1.3.22-linux-x64.tar.gz`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-linux-x64.tar.gz) | ~17 MB | `tar xzf mon-campus-v1.3.22-linux-x64.tar.gz`, then run `./mon-campus-linux/mon_campus`. The binary sets up its bundled `libmpv` itself, so every launch path (direct, wrapper, file manager) behaves the same. |
+
+All builds talk to the production backend. The admin dashboard is on the web:
 
 | Service | URL |
 |---|---|
+| Admin dashboard | https://mon-campus-admin.onrender.com |
 | Backend API | https://mon-campus-backend.onrender.com |
 | Backend health check | https://mon-campus-backend.onrender.com/health |
-| Admin dashboard | https://mon-campus-admin.onrender.com |
 
-> Render's free tier puts the backend to sleep after ~15 minutes without
-> traffic. The first request can take 30–60 seconds to wake it up.
-
-### Android app (APK)
-
-Download the APK from the
-[latest release](https://github.com/azaizoz/smart_campus_fstsbz/releases/latest)
-or [build it yourself](#build-the-apk). Uninstall any older Mon Campus build
-first if Android reports a signing conflict, then log in with a demo account.
+> The backend runs on Render's free tier and can take 30–60 seconds to wake
+> after idle; a keep-alive ping hits `/health` every 10 minutes. The app shows
+> cached data meanwhile — offline is silent, with no alarming banners.
 
 ### Demo accounts
 
-Password for every demo account: `DemoPassword2026!` (fictional demo data,
-`@moncampus.local` addresses have no real mailbox).
+Fictional demo data (`@moncampus.local` addresses have no real mailbox).
+Password for every demo account: `DemoPassword2026!`
 
 | Role | Email |
 |---|---|
 | Admin | `admin@moncampus.local` |
-| Professor | `prof.one@moncampus.local`, `prof.two@moncampus.local`, plus `<slug>@moncampus.local` for the 45 real FSTSBZ professors |
-| Student | `student.si1g1@moncampus.local` … `student.si1g5`, `student.tic1g1` … `student.tic1g3`, `student.tic2g1`, `student.one/two/three` |
+| Professor | `prof.one@moncampus.local`, `prof.two@moncampus.local`, plus `<slug>@moncampus.local` for the real FSTSBZ professors |
+| Student | `student.si2g1@moncampus.local` (real SI2-Gr1 timetable + cours), `student.si1g1` … `student.si1g5`, `student.tic1g1` … `student.tic1g3`, `student.tic2g1`, `student.one/two/three` |
 | Club admin | `club.air@moncampus.local`, `club.acm@moncampus.local`, `club.evox@moncampus.local` |
+
+## What's new in v1.3.22
+
+- **Hybrid music player** — the full player bar lives in **Focus**; on every
+  other page it becomes a floating Messenger-style **bubble**: drag it, it
+  snaps to the edge with a light spring animation, tap = play/pause only,
+  drag to ✕ to hide it until the next track. No mini-player page, no layout
+  overflow, zero new packages.
+- **Windows YouTube like Linux** — bundled `yt-dlp` + `ffmpeg`: play YouTube
+  audio and download M4A/MP3 to `Documents\MonCampus\Musique`, with the same
+  retry/cache logic as Linux. (That is why the Windows zip is ~95 MB.)
+- **Android download-then-play** — if a YouTube stream extracts fine but never
+  starts in the player, the app downloads the M4A and plays it locally
+  (it stays available offline), with a fresh player per attempt.
+- **Loading-state fix** — switching quickly from a YouTube attempt to a local
+  song no longer leaves a stuck “Préparation de l'audio…” spinner.
 
 ## Features
 
-### Students — mobile app
+Roles are strictly separate: student, professor and club admin each have
+their own shell and cannot reach each other's screens.
+
+### 🎓 Students
 
 - **Accueil** — next course, announcements, DS countdown, morning briefing
-  with mood check-in, quick tiles (Emploi, Salles libres, Clubs, Assistant IA).
-- **Emploi du temps** — real FSTSBZ S1 2026/2027 timetables (9 groups,
-  27 courses, 246 sessions), professor name per session, cancellations,
-  and a **presence dot** (green present / pink absent) on each session.
-- **Ma présence** — overall and per-subject attendance rate, recent
-  sessions, warning under 70%.
-- **QR attendance** — scan the professor's rotating signed QR (60 s) or
-  type the 6-digit code.
-- **Mes notes / matières** — TP 20% + DS 30% + Examen 50% with the formula
-  breakdown, general average and mention.
-- **Cours PDF** — open or download the professor's course PDFs per subject,
-  cached for offline reading.
-- **Assistant IA (compagnon)** — speaks Tunisian Darija (Arabic script),
-  Arabic or French. Course questions are answered **only from the
-  professor's PDFs with page citations**; other topics get a labelled
-  general explanation; timetable/grades/DS/Ftouri/presence questions are
-  answered locally from your data. Voice reader, voice commands, quiz
-  generated from the course, DS revision plan, grade calculator, smart
-  reminders, free-room finder.
-- **Clubs** — real faculty clubs (AIR FST, ACM FSTSBZ, Club Evox) with
-  activities, member roles, publications feed and join links.
-- **Focus (Pomodoro + music)** — subject-linked timer (25/5, 50/10,
-  custom, 4 cycles + long break), full local music player (all phone
-  songs, sort newest/A-Z/manual drag order, shuffle/repeat), **YouTube
+  with mood check-in, quick tiles (Emploi, Salles libres, Clubs, Assistant IA,
+  Calculatrice).
+- **Emploi du temps** — real FSTSBZ timetables (Lun–Sam), professor name per
+  session, cancellations shown in pink, and a **presence dot** (green present /
+  pink absent) on each session.
+- **QR attendance** — scan the professor's rotating signed QR (60 s, HMAC) or
+  type the 6-digit code. The professor shows, the student scans.
+- **Ma présence** — overall and per-subject attendance rate, recent sessions,
+  warning under 70%.
+- **Mes notes** — TP 20% + DS 30% + Examen 50%, missing components reweighted,
+  formula breakdown, general average and mention, professor name per matière.
+- **Cours PDF** — the professor's course PDFs per subject, open/download,
+  cached per account for offline reading.
+- **Assistant IA (compagnon)** — a study and psychological companion speaking
+  Tunisian Darija (Arabic script), Arabic or French. Course questions are
+  answered **only from the professor's PDFs, with `[صفحة N]` page citations**;
+  other topics get a clearly labelled general explanation; questions about
+  your own timetable/grades/DS/Ftouri/presence are answered locally from your
+  data with no quota. Morning briefing, DS revision plan, quiz from the
+  course, grade calculator, absence alert, free-room finder, voice reader and
+  voice commands. Cap: 30 AI explanations/day/student.
+- **Clubs** — the real faculty clubs (**AIR FST**, **ACM FSTSBZ**, **Club
+  Evox**) with activities, member roles, publications feed and join links.
+- **Focus (Pomodoro + music)** — subject-linked timer (25/5, 50/10, custom,
+  4 cycles + long break), local stats and streak, a full local music player
+  (all phone songs, newest/A–Z/manual order, shuffle/repeat), **YouTube
   audio in the background** with notification/lock-screen controls and a
-  personal list saved to your account, ambient sounds (rain/library/sea),
-  local stats and streak. Music follows the timer: plays in focus,
+  personal list synced to your account (deletions stay deleted), bundled
+  ambient loops (rain/library/sea). Music follows the timer: plays in focus,
   pauses in breaks.
-- **Android home-screen widgets** — Prochain cours, Emploi du jour,
-  Prochain DS, Focus + Musique (start/stop and music controls without
-  opening the app). Grades never appear in widgets.
-- **Ftouri** canteen tickets, **Salle libre**, exam reminders,
-  announcements, support tickets, notifications inbox where **every
-  notification opens the place it is about**.
-- **Offline mode** — cached data carries the app without alarming banners;
-  offline actions queue and sync on reconnect.
-- **Account isolation** — switching accounts on the same phone never leaks
-  the previous account's data, stats, lists or notifications.
-- FR/AR, light/dark/system theme, friendly error messages (never raw
-  technical text).
+- **Calculatrice Casio** — a faithful COMP-mode Casio: ALPHA variables
+  A B C D E F X Y M with STO/RCL and M+/M−, fraction templates, real DMS
+  conversion, SHIFT+AC=OFF, account-bound history. Pure Dart, zero packages,
+  fully offline.
+- **Android home-screen widgets** — Prochain cours, Emploi du jour, Prochain
+  DS, Focus + Musique, from a local snapshot. Grades never appear in widgets;
+  logout clears them to a login prompt.
+- **Ftouri** canteen tickets, **Salle libre**, exam reminders, announcements,
+  support tickets, and a notifications inbox where **every notification opens
+  the place it is about**.
+- **Offline mode** — cached data carries the app; offline actions queue in an
+  outbox and sync on reconnect. Friendly error messages only, never raw
+  technical text. FR/AR, light/dark/system theme.
 
-### Professors — mobile app + dashboard
+### 👨‍🏫 Professors
 
 A dedicated, more professional interface (pétrole/brass identity), fully
-separate from the student one:
+separate from the student one — Accueil · Emploi · Mes cours · Classes · Plus:
 
-- Bottom navigation **Accueil · Emploi · Mes cours · Classes · Plus**
-  (no student Notes tab).
-- **Mes cours** — upload course PDFs, choose destination classes, publish
-  or keep as draft (drafts are invisible to students and to the AI),
-  view/download counters, notify students on publish.
-- **Classes** — presence sheets per session, QR generation, manual
-  present/absent correction with audit, absence alerts (≥3).
-- **Emploi** with Séances / Devoirs (DS & exams), cancel/restore sessions.
+- **Mes cours** — upload course PDFs, target classes, publish or keep as draft
+  (drafts are invisible to students and to the AI), view/download counters,
+  students notified on publish.
+- **Classes & Présence** — presence sheets only for sessions that happen,
+  rotating QR generation, manual present/absent correction with audit,
+  absence alerts.
+- **Emploi** — sessions, DS/exams, cancel/restore a session.
 - Grade entry and publishing, announcements to own classes only.
 - **Focus + music** kept, with professor activities (préparation de cours,
   correction, recherche, lecture).
-- Dashboard tabs Emploi / Devoirs / Notes / Classes for the same work on web.
 
-### Club admins — mobile app
+### 🏆 Club admins
 
 A completely separate space: own club page customisation (cover/profile
-uploads, descriptions, links), member list with role assignment
-(Président, Vice-président, Secrétaire, Trésorier, Membre), and
-**publications** (événement/recrutement/annonce) that notify all students
-and professors and appear in the Clubs → Actualités feed.
+uploads, descriptions, links), member list with roles (Président, Vice-président,
+Secrétaire, Trésorier, Membre), and **publications** (événement / recrutement /
+annonce) that notify all students and professors and appear in the
+Clubs → Actualités feed. Professors can join clubs too.
 
-### Administration — dashboard
+### 🖥️ Administration — dashboard
 
-User management with role filters and search, timetable/groups/rooms,
-exams, announcements, clubs, support replies, audit log.
+User management with role filters and search, timetable/groups/rooms/subjects,
+exams and grades, announcements, clubs, support replies, audit log, and a
+professor space for the same teaching work on the web.
+
+### 💻 Desktop (Windows & Linux)
+
+Same Flutter codebase with a real desktop layout — not a stretched phone
+screen: role sidebar, Focus in three columns, Musique as table + queue +
+player bar with fullscreen, Calculatrice lengthwise (variables centre, history
+right), Présence on one page. Differences from Android, absent from the UI
+rather than dead buttons: no home-screen widgets, no push (in-app inbox),
+no camera scan (manual code instead), no assistant microphone, course PDFs
+open in the system reader on Linux, local music from a chosen folder.
+
+**YouTube on desktop** uses bundled **yt-dlp** (Linux and Windows): paste a
+URL to listen or download M4A/MP3 into `Documents/MonCampus/Musique`;
+downloaded tracks appear in the local list with a YouTube badge. Hung streams
+retry with fresh URLs and a fresh player, and short tracks fall back to
+download-to-cache.
 
 ## Tech stack
 
 | Layer | Tech |
 |---|---|
-| Mobile | Flutter (Dart), Riverpod, go_router, just_audio + audio_service, home_widget (Kotlin RemoteViews) |
+| App | Flutter (Dart) — Android, Windows, Linux; Riverpod, go_router |
+| Audio | just_audio + audio_service (Android media session), media_kit/libmpv (desktop), yt-dlp + ffmpeg (desktop YouTube) |
 | Dashboard | React + Vite + Tailwind |
-| Backend | Node.js, Express, TypeScript, Firebase Admin SDK, unpdf (PDF text extraction) |
-| Data | Firestore, Firebase Auth, FCM push, Supabase Storage (course PDFs) |
-| AI | Gemini Flash-Lite (server-side key, per-student daily cap, answer cache) + local intents |
-| Hosting | Render (backend + dashboard), GitHub releases (APK) |
+| Backend | Node.js, Express, TypeScript, Firebase Admin SDK, zod validation, unpdf (PDF text extraction) |
+| Data | Firestore, Firebase Auth, FCM push, Supabase Storage (private bucket, course PDFs) |
+| AI | Gemini (server-side key, per-student daily cap, answer cache) + local intents |
+| Hosting | Render (backend + dashboard), GitHub releases (app builds) |
+
+The app is kept **lite** on purpose: light animations only, repaint isolation,
+split-per-ABI arm64 APK (~35 MB), and no heavy packages — the Casio
+calculator and the bubble player add zero dependencies.
+
+## Security
+
+- **Server is the only door**: clients never write sensitive data directly.
+  Firestore rules are default-deny; role and `isActive` live in Firebase custom
+  claims checked by `requireAuth`/`requireRole` on every route.
+- **Account isolation**: switching accounts invalidates personal providers;
+  every personal local store (stats, lists, downloads, widgets) is uid-scoped,
+  so one account never sees another's data on the same phone.
+- **Anti-spam / anti-bot** (Security Phases A–C, v1.3.6–v1.3.9): per-IP and
+  per-account rate limits (register, AI, uploads, support, publications,
+  announcements), registration honeypot + minimum fill time + disposable-email
+  blocklist + weak-password rejection, course-upload quotas, an abuse journal
+  with hashed IPs, production CORS, dashboard security headers/CSP, cleartext
+  HTTP off in production builds, dependency audit and a clean gitleaks scan.
+- **Uploads are validated by content** (magic bytes), not by file extension;
+  course PDFs live in a **private** Supabase bucket and are served through the
+  backend only.
+- **QR attendance tokens** are HMAC-signed and rotate every 60 seconds;
+  attendance records and secrets are server-only.
+- No secrets in this repo: service-account keys, API keys and `.env` files are
+  gitignored and live only in Render environment variables / local config.
+- Known demo state, by design until the production-ready pass: demo accounts
+  with a shared password and debug-key-signed APKs. Both are removed/replaced
+  together before a real opening; App Check/CAPTCHA will be added if needed
+  after that.
+
+> YouTube audio extraction is unofficial and can break when YouTube changes
+> its player; the app retries, falls back to download-then-play where
+> possible, and otherwise shows a friendly retry message. Review before any
+> Play Store publication.
 
 ## Run locally
 
@@ -146,14 +230,12 @@ Prerequisites: Node.js, Flutter, Firebase CLI, Java (for the emulators).
 ./run_demo.sh --no-app   # same without launching the mobile app
 ```
 
-Local demo data (accounts above) is seeded into the Firebase emulators and
-persisted across restarts in `firebase/emulator-data/` (gitignored).
-The emulator hosts bind `0.0.0.0` so a physical phone on the same network /
-Tailscale can reach the local stack during development.
+Local demo data is seeded into the Firebase emulators and persisted across
+restarts in `firebase/emulator-data/` (gitignored). Emulator hosts bind
+`0.0.0.0` so a physical phone on the same network/Tailscale can reach the
+local stack during development.
 
-### Build the APK
-
-Production build (points at the Render backend):
+### Build the APK (production)
 
 ```bash
 cd mobile_app
@@ -166,65 +248,62 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 \
   --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
 ```
 
-The light arm64 release APK is ~34 MB. It is signed with the debug key for
-the demo; a shared release keystore is planned after the demo.
+> ⚠️ A plain `flutter build` uses local-emulator defaults
+> (`USE_EMULATOR=true`, `10.0.2.2`) and login will fail on a real phone.
+> Always pass the production defines above for a production build.
 
-### Linux desktop (Fedora)
-
-Same Flutter codebase, old design, sidebar layout at >= 820 px wide
-(mobile layout below). Firebase has no official Linux implementation,
-so Linux auth uses the Identity Toolkit REST API directly
-(`signInWithPassword` + refresh token in KDE Wallet/libsecret via
-`secret-tool`, 0600 file fallback in `~/.config/mon-campus/`); the
-backend receives the same Firebase ID token as on Android.
+### Build for Linux
 
 ```bash
 sudo dnf install clang cmake ninja-build pkgconf-pkg-config gtk3-devel mpv-libs
 cd mobile_app
 flutter config --enable-linux-desktop
-flutter build linux --release \
-  --dart-define=USE_EMULATOR=false \
-  --dart-define=API_BASE_URL=https://mon-campus-backend.onrender.com/api \
-  --dart-define=FIREBASE_API_KEY=<from android/app/google-services.json> \
-  --dart-define=FIREBASE_APP_ID=1:143692948289:android:26b7b1355cebb000f537c0 \
-  --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
-bash tool/package_linux.sh   # dist/mon-campus-linux-x64.tar.gz
-tar xzf dist/mon-campus-linux-x64.tar.gz
-./mon-campus-linux/mon-campus.sh            # or: .../mon-campus.sh /timetable
+bash tool/build_linux_prod.sh   # production defines + bundle guard, then packages
 ```
 
-Desktop v1 differences (absent from the UI, never dead buttons):
-no camera scan (manual FACNA code), no FCM push (in-app inbox +
-60 s polling), no home-screen widgets, no assistant microphone/TTS,
-course PDFs open in the system reader (pdfx has no Linux build),
-local music = a user-chosen folder scanned recursively, audio via
-just_audio_media_kit/libmpv (bundled into the tar.gz when found on
-the build machine, else `mpv-libs` above). Without libmpv the app
-still starts; only music playback is unavailable.
+`build_linux_prod.sh` always builds with production defines and verifies the
+bundle (production URL present, no local config) before replacing
+`~/mon-campus-linux` — added after a local-config bundle once shipped by
+mistake. Linux auth uses the Firebase Identity Toolkit REST API directly
+(refresh token in KDE Wallet/libsecret, 0600 file fallback), since Firebase
+has no official Linux implementation; the backend receives the same ID token
+as on Android.
+
+### Build for Windows
+
+Windows builds run on GitHub Actions (`.github/workflows/`) and bundle
+`yt-dlp.exe` + `ffmpeg.exe` beside the executable, producing the release zip.
 
 ### Tests
 
 ```bash
-cd mobile_app && flutter analyze && flutter test   # 72 tests
-cd backend && npx tsc --noEmit && npm test         # 10 tests (emulators up)
+cd mobile_app && flutter analyze && flutter test   # 146 tests
+cd backend && npx tsc --noEmit && npm test
 cd admin_web && npm run build
 ```
 
-## Production notes
+## Repository layout
 
-- Backend env on Render: Firebase service account JSON, `GEMINI_API_KEY`,
-  and for course PDFs `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
-  `SUPABASE_BUCKET=cours`.
-- A keep-alive ping hits `/health` every 10 minutes (Render free tier).
-- YouTube background audio uses direct stream extraction: unofficial,
-  may break when YouTube changes its player; the app falls back with a
-  friendly message. Fine for demo/internal use, review before any
-  Play Store publication.
-
-## Repository
-
-- `mobile_app/` — Flutter app (student / professor / club-admin interfaces)
-- `admin_web/` — React dashboard
-- `backend/` — Express API
+- `mobile_app/` — Flutter app (student / professor / club-admin, Android + desktop)
+- `admin_web/` — React administration/professor dashboard
+- `backend/` — Express API (the only door to sensitive data)
 - `firebase/` — emulator config, Firestore rules and indexes
+- `.github/workflows/` — Windows build (yt-dlp + ffmpeg bundle)
 - `run_demo.sh` — one-command local stack
+
+## Roadmap
+
+- Official pilot with one group (SI2-Gr1 is already seeded and ready), then
+  faculty-wide rollout.
+- Production-ready pass: remove demo accounts/shared password, shared release
+  keystore, Firebase key restriction, 2FA, App Check/CAPTCHA if needed.
+- Digital student card (static ID photo + rotating QR — no biometrics),
+  statistics and early dropout warning for the administration.
+- More student-experience tools in the Pomodoro/music/calculator spirit:
+  DS revision plans, flashcards from cours, exam-grade calculator, absence
+  warnings.
+
+---
+
+Made by **Mohamed Aziz Riahi** ([@azaizoz](https://github.com/azaizoz)) for
+FST Sidi Bouzid. 🇹🇳
