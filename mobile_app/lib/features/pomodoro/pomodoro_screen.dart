@@ -19,6 +19,7 @@ import '../matieres/matieres_provider.dart';
 import 'desktop_player.dart';
 import 'pomodoro_logic.dart';
 import 'pomodoro_provider.dart';
+import 'youtube_embed.dart';
 
 part 'desktop_pomodoro.dart';
 
@@ -125,8 +126,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       if (saved > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (controller.hasClients) {
-            controller.jumpTo(saved.clamp(
-                0, controller.position.maxScrollExtent));
+            controller
+                .jumpTo(saved.clamp(0, controller.position.maxScrollExtent));
           }
         });
       }
@@ -150,8 +151,22 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   String _tableSort = 'playlist'; // playlist|title|artist|album|duration
   bool _tableSortAsc = true;
 
-  void _setPage(int page) => setState(() => _page = page);
-  void _setMusicTab(int tab) => setState(() => _musicTab = tab);
+  void _pauseOfficialYoutubeIfHidden() {
+    if (useOfficialYouTubePlayer && !(_page == 1 && _musicTab == 1)) {
+      YoutubeEmbedSession.instance.pause();
+    }
+  }
+
+  void _setPage(int page) {
+    setState(() => _page = page);
+    _pauseOfficialYoutubeIfHidden();
+  }
+
+  void _setMusicTab(int tab) {
+    setState(() => _musicTab = tab);
+    _pauseOfficialYoutubeIfHidden();
+  }
+
   void _setSearch(String value) => setState(() => _search = value);
   void _setYtSearch(String value) => setState(() {
         _ytSearch = value;
@@ -169,6 +184,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   }
 
   String _ytSearch = '';
+  final TextEditingController _ytLinkController = TextEditingController();
+  String _ytLinkError = '';
+  bool _ytLinkBusy = false;
   List<YoutubeSearchResult> _ytResults = const [];
   bool _ytSearching = false;
   String? _ytSearchError;
@@ -647,6 +665,16 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   /// becomes the queue (next/previous/shuffle/repeat, background
   /// playback through the media session, Pomodoro toggle included).
   void _playYtVideo(bool isAr, YtVideo video) {
+    if (useOfficialYouTubePlayer) {
+      // Local music never plays over the official player.
+      final state = ref.read(pomodoroProvider);
+      if (state.musicPlaying) {
+        ref.read(pomodoroProvider.notifier).toggleMusic();
+      }
+      YoutubeEmbedSession.instance
+          .load(video.id, videoTitle: video.title(isAr));
+      return;
+    }
     final tracks = _ytVideos.map((v) => ytVideoToTrack(v, isAr: isAr)).toList();
     final index = _ytVideos.indexWhere((v) => v.id == video.id);
     ref
@@ -660,6 +688,50 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     ref
         .read(pomodoroProvider.notifier)
         .playYouTubeQueue(tracks, index < 0 ? 0 : index);
+  }
+
+  /// Official-player add-by-link (preview: link only, no search).
+  /// Valid link is prepended to the saved list, selected and
+  /// played in the official player.
+  Future<void> _addYtLinkOfficial(bool isAr) async {
+    final id = parseYouTubeVideoId(_ytLinkController.text);
+    if (id == null) {
+      setState(() => _ytLinkError = isAr
+          ? 'حط رابط YouTube صحيح، مثال: youtube.com/watch?v=…'
+          : 'Mets un lien YouTube valide, ex. youtube.com/watch?v=…');
+      return;
+    }
+    final existing = _ytVideos.where((v) => v.id == id).firstOrNull;
+    if (existing != null) {
+      setState(() => _ytLinkError = '');
+      _ytLinkController.clear();
+      _playYtVideo(isAr, existing);
+      _ytSnack(isAr ? 'الفيديو هذا موجود في قائمتك.' : 'Déjà dans ta liste.');
+      return;
+    }
+    setState(() {
+      _ytLinkBusy = true;
+      _ytLinkError = '';
+    });
+    Map<String, dynamic>? oembed;
+    try {
+      final uri = Uri.https('www.youtube.com', '/oembed', {
+        'url': 'https://www.youtube.com/watch?v=$id',
+        'format': 'json',
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        oembed = jsonDecode(res.body) as Map<String, dynamic>?;
+      }
+    } catch (_) {
+      oembed = null;
+    }
+    final video = ytVideoFromOEmbed(id, oembed);
+    await _saveYtVideos([video, ..._ytVideos]);
+    if (!mounted) return;
+    setState(() => _ytLinkBusy = false);
+    _ytLinkController.clear();
+    _playYtVideo(isAr, video);
   }
 
   Future<void> _addYtResult(bool isAr, YoutubeSearchResult result) async {
@@ -859,7 +931,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 ),
               ),
               IconButton(
-                onPressed: () => setState(() => _page = _page == 2 ? 0 : 2),
+                onPressed: () => _setPage(_page == 2 ? 0 : 2),
                 icon: Icon(_page == 2 ? Icons.timer_outlined : Icons.bar_chart,
                     color: Colors.white),
                 tooltip: _page == 2 ? 'Focus' : (isAr ? 'تقدّمي' : 'Mes stats'),
@@ -895,7 +967,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => setState(() => _page = i),
+                    onTap: () => _setPage(i),
                     child: Container(
                       padding:
                           EdgeInsets.symmetric(vertical: _page == 1 ? 5 : 8),
@@ -1448,7 +1520,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             Expanded(
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _musicTab = i),
+                onTap: () => _setMusicTab(i),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   decoration: BoxDecoration(
@@ -1516,6 +1588,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 Expanded(
                   child: Column(
                     children: [
+                      if (useOfficialYouTubePlayer) ...[
+                        _stickyTimerCard(isAr, isDark, state),
+                        const SizedBox(height: 10),
+                      ],
                       tabBar,
                       const SizedBox(height: 10),
                       Expanded(child: listArea),
@@ -1538,11 +1614,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: Column(
             children: [
+              if (useOfficialYouTubePlayer) ...[
+                _stickyTimerCard(isAr, isDark, state),
+                const SizedBox(height: 8),
+              ],
               tabBar,
               const SizedBox(height: 8),
               Expanded(child: listArea),
-              const SizedBox(height: 6),
-              _playerCard(isAr, isDark, state),
+              if (!(useOfficialYouTubePlayer && _musicTab == 1)) ...[
+                const SizedBox(height: 6),
+                _playerCard(isAr, isDark, state),
+              ],
             ],
           ),
         );
@@ -1944,12 +2026,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(8),
                 tooltip: isAr
-                    ? (isDesktop
-                        ? 'عاود اقرا المجلّد'
-                        : 'عاود اقرا التليفون')
-                    : (isDesktop
-                        ? 'Relire le dossier'
-                        : 'Relire le téléphone'),
+                    ? (isDesktop ? 'عاود اقرا المجلّد' : 'عاود اقرا التليفون')
+                    : (isDesktop ? 'Relire le dossier' : 'Relire le téléphone'),
               ),
             ],
           ],
@@ -2216,8 +2294,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   Widget _ytRow(bool isAr, bool isDark, YtVideo video,
       {required bool draggable, int index = 0}) {
     final state = ref.watch(pomodoroProvider);
-    final isCurrent = state.currentTrack?.isYoutube == true &&
-        state.currentTrack!.path == video.id;
+    final session = YoutubeEmbedSession.instance;
+    final isCurrent = useOfficialYouTubePlayer
+        ? session.videoId == video.id
+        : state.currentTrack?.isYoutube == true &&
+            state.currentTrack!.path == video.id;
+    final ytPlaying =
+        useOfficialYouTubePlayer ? session.playing : state.musicPlaying;
     return Container(
       key: ValueKey('yt-${video.id}'),
       margin: const EdgeInsets.only(bottom: 10),
@@ -2286,7 +2369,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           fontSize: 15)),
                   SizedBox(height: 2),
                   Text(
-                      '${video.channel.isEmpty ? 'YouTube' : video.channel} · ${isCurrent && state.musicPlaying ? (isAr ? 'يخدم توا · في الخلفية زادة' : 'en lecture · arrière-plan OK') : (isAr ? 'صوت في الخلفية' : 'audio en arrière-plan')}',
+                      '${video.channel.isEmpty ? 'YouTube' : video.channel} · ${useOfficialYouTubePlayer ? (isCurrent && ytPlaying ? (isAr ? 'يخدم توا في المشغّل الرسمي' : 'en lecture dans le lecteur officiel') : (isAr ? 'المشغّل الرسمي · يخدم كان وهو باين' : 'lecteur officiel · visible uniquement')) : (isCurrent && state.musicPlaying ? (isAr ? 'يخدم توا · في الخلفية زادة' : 'en lecture · arrière-plan OK') : (isAr ? 'صوت في الخلفية' : 'audio en arrière-plan'))}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: _colMuted, fontSize: 12.5)),
@@ -2296,15 +2379,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           ),
           IconButton(
             icon: Icon(
-                isCurrent && state.musicPlaying
+                isCurrent && ytPlaying
                     ? Icons.pause_circle_filled
                     : Icons.play_circle_fill,
                 color: Color(0xFFFF0000),
                 size: 30),
             tooltip: isAr ? 'شغّل' : 'Lire',
-            onPressed: () => isCurrent
-                ? ref.read(pomodoroProvider.notifier).toggleMusic()
-                : _playYtVideo(isAr, video),
+            onPressed: () => useOfficialYouTubePlayer
+                ? _playYtVideo(isAr, video)
+                : isCurrent
+                    ? ref.read(pomodoroProvider.notifier).toggleMusic()
+                    : _playYtVideo(isAr, video),
           ),
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, color: _text(isDark)),
@@ -2345,7 +2430,344 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     );
   }
 
+  /// Sticky Pomodoro timer card (preview): pinned above the
+  /// Musique tabs so the timer stays visible and operable while
+  /// the YouTube list scrolls. Android/Windows only.
+  Widget _stickyTimerCard(bool isAr, bool isDark, PomodoroState state) {
+    final notifier = ref.read(pomodoroProvider.notifier);
+    final isFocus = state.phase == PomodoroPhase.focus;
+    final ringColor =
+        isFocus ? const Color(0xFF38BDF8) : const Color(0xFF34D399);
+    final fraction = state.totalSeconds <= 0
+        ? 0.0
+        : (state.remainingSeconds / state.totalSeconds).clamp(0.0, 1.0);
+    final sessionNo = (state.completedInCycle % 4) + 1;
+    return Container(
+      key: const ValueKey('sticky-timer-card'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF2B2260), Color(0xFF3A1F56)],
+          begin: AlignmentDirectional.centerStart,
+          end: AlignmentDirectional.centerEnd,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF5546A8)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CustomPaint(
+                  size: const Size(64, 64),
+                  painter: _RingPainter(
+                    fraction: fraction,
+                    color: ringColor,
+                    track: Colors.white.withValues(alpha: 0.18),
+                    stroke: 6,
+                  ),
+                ),
+                Text(
+                    isFocus
+                        ? (isAr ? 'تركيز' : 'Focus')
+                        : (isAr ? 'راحة' : 'Pause'),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(_fmt(state.remainingSeconds),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      )),
+                ),
+                Text(
+                  isFocus
+                      ? (isAr
+                          ? 'الجلسة $sessionNo من 4'
+                          : 'Session $sessionNo sur 4')
+                      : (isAr
+                          ? 'استراحة · بعدها الجلسة $sessionNo'
+                          : 'Pause · ensuite session $sessionNo'),
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.75),
+                      fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => notifier.reset(),
+            icon: const Icon(Icons.restart_alt, color: Colors.white70),
+            tooltip: isAr ? 'رجّع التايمر' : 'Réinitialiser',
+          ),
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => state.running ? notifier.pause() : notifier.start(),
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                    colors: [Color(0xFF7C5CFF), Color(0xFFEC4899)]),
+              ),
+              child: Icon(state.running ? Icons.pause : Icons.play_arrow,
+                  color: Colors.white, size: 28),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Official YouTube panel (Android/Windows, preview exactly):
+  /// visible 16/9 official player, title, amber pause notice,
+  /// saved account-synced list, add-by-link only.
+  Widget _youtubeOfficial(bool isAr, bool isDark) {
+    final session = YoutubeEmbedSession.instance;
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final current =
+            _ytVideos.where((v) => v.id == session.videoId).firstOrNull;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                const YoutubeEmbedPlayer(),
+                if (!session.hasVideo)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Text(
+                          isAr
+                              ? 'اختار فيديو من قائمتك باش يخدم هنا'
+                              : 'Choisis une vidéo de ta liste',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 14),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              current?.title(isAr) ??
+                  (session.title.isNotEmpty
+                      ? session.title
+                      : (isAr
+                          ? 'مشغّل YouTube الرسمي'
+                          : 'Lecteur YouTube officiel')),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: _text(isDark),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15.5),
+            ),
+            Text(
+              isAr
+                  ? 'مشغّل YouTube الرسمي · يخدم كان وهو باين في الصفحة'
+                  : 'Lecteur YouTube officiel · visible uniquement',
+              style: TextStyle(color: _colMuted, fontSize: 12.5),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.55)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline,
+                      color: Color(0xFFF59E0B), size: 19),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? 'كي تخرج من صفحة Focus ولا تقفل الشاشة، الفيديو يقف وحدو — هذا شرط YouTube. التايمر يكمل يعدّ عادي.'
+                          : 'Si tu quittes Focus ou verrouilles l\'écran, la vidéo se met en pause — c\'est la règle YouTube. Le minuteur continue.',
+                      style: TextStyle(
+                          color: _text(isDark), fontSize: 12.5, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (session.hasError) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isAr
+                          ? 'ما نجمناش نشغّلو الفيديو، تحقق من الـ connexion وعاود.'
+                          : 'Impossible de lire la vidéo, vérifie la connexion et réessaie.',
+                      style: TextStyle(color: _text(isDark), fontSize: 13),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: current == null
+                        ? null
+                        : () => _playYtVideo(isAr, current),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text(isAr ? 'عاود' : 'Réessayer'),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _ytLinkController,
+                    keyboardType: TextInputType.url,
+                    textDirection: TextDirection.ltr,
+                    onSubmitted: (_) => _addYtLinkOfficial(isAr),
+                    decoration: InputDecoration(
+                      hintText: 'youtube.com/watch?v=…',
+                      prefixIcon: Icon(Icons.link, color: _colMuted),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 11),
+                      filled: true,
+                      fillColor: _card(isDark),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: _border(isDark)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: _border(isDark)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed:
+                      _ytLinkBusy ? null : () => _addYtLinkOfficial(isAr),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF7C5CFF),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(_ytLinkBusy
+                      ? (isAr ? 'نزيد…' : 'Ajout…')
+                      : (isAr ? 'زيد' : 'Ajouter')),
+                ),
+              ],
+            ),
+            if (_ytLinkError.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(_ytLinkError,
+                  style:
+                      const TextStyle(color: Color(0xFFF59E0B), fontSize: 13)),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isAr ? 'قائمتك المحفوظة' : 'Ta liste enregistrée',
+                    style: TextStyle(
+                        color: _text(isDark),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16),
+                  ),
+                ),
+                Text(isAr ? 'متزامنة مع حسابك' : 'Synchronisée avec ton compte',
+                    style: TextStyle(color: _colMuted, fontSize: 12.5)),
+                PopupMenuButton<String>(
+                  icon: Icon(Icons.more_vert, color: _text(isDark)),
+                  tooltip: isAr ? 'خيارات القائمة' : 'Options de la liste',
+                  onSelected: (choice) {
+                    if (choice == 'restore') _restoreYtDefaultsDialog(isAr);
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'restore',
+                      child: Row(children: [
+                        const Icon(Icons.restart_alt, size: 19),
+                        const SizedBox(width: 10),
+                        Text(isAr
+                            ? 'رجّع القائمة الأصلية'
+                            : "Restaurer la liste d'origine"),
+                      ]),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Expanded(
+              child: _ytVideos.isEmpty
+                  ? Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: _cardDeco(isDark),
+                        child: Text(
+                          isAr
+                              ? 'قائمتك فارغة. الصق رابط YouTube الفوق باش تزيد أول فيديو.'
+                              : 'Ta liste est vide. Colle un lien YouTube ci-dessus pour ajouter ta première vidéo.',
+                          style: TextStyle(color: _colMuted, height: 1.45),
+                        ),
+                      ),
+                    )
+                  : ReorderableListView.builder(
+                      scrollController: _ytScroll,
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                      buildDefaultDragHandles: false,
+                      itemCount: _ytVideos.length,
+                      onReorderItem: (oldIndex, newIndex) => _saveYtVideos(
+                          reorderYtVideos(_ytVideos, oldIndex, newIndex)),
+                      itemBuilder: (context, index) => _ytRow(
+                          isAr, isDark, _ytVideos[index],
+                          draggable: true, index: index),
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _youtube(bool isAr, bool isDark) {
+    if (useOfficialYouTubePlayer) return _youtubeOfficial(isAr, isDark);
     final pastedId = parseYouTubeVideoId(_ytSearch);
     final searching =
         _ytSearch.trim().isNotEmpty && pastedId == null && !_ytShowResults;
@@ -3288,15 +3710,16 @@ class _RingPainter extends CustomPainter {
   final Color color;
   final Color track;
 
+  final double stroke;
   const _RingPainter({
     required this.fraction,
     required this.color,
     required this.track,
+    this.stroke = 15,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 15.0;
     final rect = Offset(stroke / 2, stroke / 2) &
         Size(size.width - stroke, size.height - stroke);
     final trackPaint = Paint()
@@ -3317,5 +3740,8 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.fraction != fraction || old.color != color || old.track != track;
+      old.fraction != fraction ||
+      old.color != color ||
+      old.track != track ||
+      old.stroke != stroke;
 }

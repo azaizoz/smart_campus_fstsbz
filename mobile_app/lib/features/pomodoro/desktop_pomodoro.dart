@@ -976,6 +976,10 @@ extension _DesktopPomodoro on _PomodoroScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (useOfficialYouTubePlayer) ...[
+            _stickyTimerCard(isAr, isDark, state),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Container(
@@ -1483,6 +1487,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
   }
 
   Widget _desktopYoutubeTable(bool isAr, bool isDark, PomodoroState state) {
+    if (useOfficialYouTubePlayer) return _youtubeOfficial(isAr, isDark);
     final pastedId = parseYouTubeVideoId(_ytSearch);
     final searching =
         _ytSearch.trim().isNotEmpty && pastedId == null && !_ytShowResults;
@@ -1565,7 +1570,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
                       ? ref.read(pomodoroProvider.notifier).toggleMusic()
                       : _playYtVideo(isAr, video),
                 ),
-                if (isDesktop)
+                if (isLinuxDesktop)
                   IconButton(
                     icon: Icon(Icons.download_outlined,
                         color: _colTeal, size: 22),
@@ -1700,7 +1705,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
             ),
           ],
         ),
-        if (isDesktop &&
+        if (isLinuxDesktop &&
             (pastedId != null ||
                 state.ytDlpDownloading ||
                 state.ytDlpAvailable == false)) ...[

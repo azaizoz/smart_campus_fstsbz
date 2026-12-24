@@ -12,6 +12,15 @@ bool get isWindowsDesktop => Platform.isWindows;
 /// by width, not by platform).
 bool get isDesktop => Platform.isLinux || Platform.isWindows;
 
+/// Official YouTube IFrame player (approved preview
+/// mon-campus-youtube-api-preview, 2026-12-24): Android and
+/// Windows play YouTube only in the visible official player, so
+/// the app can be handed to the faculty without YouTube-terms
+/// risk. Linux is deliberately untouched for now (user order
+/// 2026-12-24: start with Android + Windows, do not touch Linux)
+/// and keeps its previous yt-dlp path.
+bool get useOfficialYouTubePlayer => !Platform.isLinux;
+
 /// Linux audio (just_audio on libmpv) availability, set in main().
 /// False when libmpv is missing (`sudo dnf install mpv-libs` on
 /// Fedora): the app still runs, music playback fails friendly.

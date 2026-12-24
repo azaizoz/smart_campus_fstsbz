@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +19,7 @@ import '../auth/auth_provider.dart';
 import 'music_audio_handler.dart';
 import 'music_logic.dart';
 import 'youtube_audio.dart';
+import 'youtube_embed.dart';
 import 'yt_dlp_service.dart';
 import '../widgets/home_widgets.dart';
 import 'pomodoro_logic.dart';
@@ -224,12 +224,6 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   bool _youtubeDownloading = false;
   double? _youtubeDownloadProgress;
 
-  /// One offline download at a time. A second tap on the same
-  /// video while its download is still running (the first tap is
-  /// stale by then) awaits the same future instead of racing a
-  /// second writer onto the same `.part` file.
-  Future<File>? _ytDownloadFuture;
-  String? _ytDownloadVideoId;
   YtDlpDownload? _downloadHandle;
   double? _downloadProgress;
   String? _downloadTitle;
@@ -305,27 +299,6 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     try {
       await _musicPlayer.setVolume(_musicVolume);
     } catch (_) {}
-  }
-
-  /// Diagnostic log line for YouTube playback. Stable code +
-  /// video id + itag only — never the signed googlevideo URL,
-  /// never raw exception text in the UI (logcat only).
-  void _ytLog(String code, String videoId, {String detail = ''}) {
-    debugPrint('[MonCampus][YT] code=$code video=$videoId'
-        '${detail.isEmpty ? '' : ' $detail'}');
-  }
-
-  /// Loaded is not playing: wait (bounded) until the position
-  /// actually advances. Returns false on stall / stale tap.
-  Future<bool> _waitForMusicProgress(bool Function() stale,
-      {Duration bound = const Duration(seconds: 8)}) async {
-    final sw = Stopwatch()..start();
-    while (sw.elapsed < bound &&
-        _musicPlayer.position.inMilliseconds < 300 &&
-        !stale()) {
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
-    return !stale() && _musicPlayer.position.inMilliseconds >= 300;
   }
 
   final AudioPlayer _ambientPlayer = AudioPlayer();
@@ -926,7 +899,10 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
 
   Future<void> _loadPhoneLibraryIfGranted() async {
     if (isDesktop) {
-      if (isDesktop) {
+      if (isLinuxDesktop) {
+        // Linux untouched: yt-dlp availability + downloaded-audio
+        // scan stay exactly as before. Windows uses the official
+        // player and bundles no yt-dlp/ffmpeg anymore.
         _ytDlpAvailable = await _ytDlp.isAvailable();
         await _scanDownloads();
       }
@@ -938,10 +914,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       _emit();
       return;
     }
-    // Offline YouTube downloads are app storage, not MediaStore:
-    // they show (with the YouTube badge) even without the phone
-    // library permission, and play with no connection at all.
-    await _scanAndroidYoutubeDownloads();
+    // Official-player build: the old Android YouTube download
+    // cache is removed (preview: download + cache deleted).
+    await _clearAndroidYoutubeDownloadCache();
     _emit();
     try {
       final granted =
@@ -1060,171 +1035,23 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   /// App-storage folder for offline YouTube M4A files, scoped to
   /// the signed-in account like every other personal store, so
   /// one student's downloads never appear in another's list.
-  Future<Directory> _youtubeDownloadsDir() async {
-    final docs = await getApplicationDocumentsDirectory();
-    final scope = (_uid == null || _uid!.isEmpty) ? 'device' : _uid!;
-    return Directory('${docs.path}/youtube_downloads/$scope');
-  }
-
-  Future<File> _youtubeOfflineFile(String videoId) async {
-    final dir = await _youtubeDownloadsDir();
-    return File('${dir.path}/${youtubeOfflineFileName(videoId)}');
-  }
-
-  /// The offline copy for [videoId] when it exists and is big
-  /// enough to be real audio; null otherwise. A leftover `.part`
-  /// is never playable — only the renamed `.m4a` counts.
-  Future<File?> _existingYoutubeOffline(String videoId) async {
+  /// Deletes the pre-official-player Android YouTube download
+  /// cache (app storage only; the student's own files elsewhere
+  /// are never touched).
+  Future<void> _clearAndroidYoutubeDownloadCache() async {
     try {
-      final file = await _youtubeOfflineFile(videoId);
-      if (await file.exists() &&
-          await file.length() >= youtubeDownloadMinBytes) {
-        return file;
-      }
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/youtube_downloads');
+      if (await dir.exists()) await dir.delete(recursive: true);
     } catch (_) {}
-    return null;
-  }
-
-  MusicTrack _offlineTrack(File file, YoutubeOfflineMetadata meta) =>
-      MusicTrack(
-        path: file.path,
-        name:
-            meta.title.trim().isEmpty ? 'YouTube ${meta.videoId}' : meta.title,
-        artist: meta.channel,
-        album: 'YouTube',
-        durationMs: meta.durationMs,
-        dateAddedSeconds: meta.downloadedAtSeconds,
-        source: 'youtube-download',
-        artworkUrl: meta.artworkUrl.isNotEmpty
-            ? meta.artworkUrl
-            : 'https://i.ytimg.com/vi/${meta.videoId}/hqdefault.jpg',
-      );
-
-  /// Scans the offline folder into the local list (YouTube badge,
-  /// delete removes file + sidecar — see [removeTrack]). Orphan
-  /// `.part` files from a killed download are cleaned here; a
-  /// `.m4a` without a readable sidecar still lists by video id
-  /// rather than vanishing.
-  Future<void> _scanAndroidYoutubeDownloads() async {
-    if (isDesktop) return;
-    final tracks = <MusicTrack>[];
-    try {
-      final dir = await _youtubeDownloadsDir();
-      if (await dir.exists()) {
-        await for (final entity in dir.list(followLinks: false)) {
-          if (entity is! File) continue;
-          final name = entity.uri.pathSegments.last;
-          if (name.endsWith('.m4a.part')) {
-            // Orphan from an interrupted download: never playable.
-            // (Never touch the .part of a download running now.)
-            if (_youtubeDownloading) continue;
-            try {
-              await entity.delete();
-            } catch (_) {}
-            continue;
-          }
-          if (!name.endsWith('.m4a')) continue;
-          final videoId = name.substring(0, name.length - 4);
-          if (parseYouTubeVideoId(videoId) != videoId) continue;
-          if (await entity.length() < youtubeDownloadMinBytes) continue;
-          YoutubeOfflineMetadata? meta;
-          try {
-            final sidecar =
-                File('${dir.path}/${youtubeOfflineSidecarName(videoId)}');
-            if (await sidecar.exists()) {
-              meta = YoutubeOfflineMetadata.fromJson(
-                  jsonDecode(await sidecar.readAsString()));
-            }
-          } catch (_) {}
-          meta ??= YoutubeOfflineMetadata(
-            videoId: videoId,
-            title: 'YouTube $videoId',
-            downloadedAtSeconds:
-                (await entity.stat()).modified.millisecondsSinceEpoch ~/ 1000,
-          );
-          tracks.add(_offlineTrack(entity, meta));
-        }
-      }
-    } catch (_) {}
-    _downloadedTracks = tracks;
+    _downloadedTracks = [];
     _rebuildPlaylist();
-  }
-
-  /// Persists [meta] beside the downloaded file and refreshes the
-  /// local list so the offline row (badge + delete) is there as
-  /// soon as playback starts.
-  Future<void> _registerYoutubeOffline(
-      File file, YoutubeOfflineMetadata meta) async {
-    try {
-      final dir = await _youtubeDownloadsDir();
-      await File('${dir.path}/${youtubeOfflineSidecarName(meta.videoId)}')
-          .writeAsString(jsonEncode(meta.toJson()), flush: true);
-    } catch (_) {}
-    _downloadedTracks = [
-      for (final t in _downloadedTracks)
-        if (t.path != file.path) t,
-      _offlineTrack(file, meta),
-    ];
-    _rebuildPlaylist();
-  }
-
-  /// Downloads the itag 140 M4A for [track] into app storage,
-  /// serialised through [_ytDownloadFuture]. Progress only emits
-  /// while this tap is still the current one.
-  Future<File> _downloadYoutubeOffline(
-    MusicTrack track,
-    YoutubeResolvedAudio resolved,
-    YoutubeStreamCandidate m4a, {
-    required bool Function() stale,
-  }) async {
-    final inFlight = _ytDownloadFuture;
-    if (inFlight != null) {
-      if (_ytDownloadVideoId == track.path) return inFlight;
-      // A different video is downloading: wait for it (bounded by
-      // the download's own idle timeout) rather than competing
-      // for bandwidth and the progress UI.
-      try {
-        await inFlight;
-      } catch (_) {}
-      if (stale()) {
-        throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
-      }
-    }
-    final destination = await _youtubeOfflineFile(track.path);
-    final future = downloadYoutubeM4a(
-      candidate: m4a,
-      destination: destination,
-      onDiagnostic: (code) => _ytLog(code, track.path),
-      onProgress: (progress) {
-        if (stale()) return;
-        if (_youtubeDownloadProgress == null ||
-            (progress - _youtubeDownloadProgress!).abs() >= 0.01 ||
-            progress >= 1) {
-          _youtubeDownloadProgress = progress;
-          _emit();
-        }
-      },
-    );
-    _ytDownloadFuture = future;
-    _ytDownloadVideoId = track.path;
-    unawaited(future.then((_) {
-      if (identical(_ytDownloadFuture, future)) {
-        _ytDownloadFuture = null;
-        _ytDownloadVideoId = null;
-      }
-    }, onError: (Object _) {
-      if (identical(_ytDownloadFuture, future)) {
-        _ytDownloadFuture = null;
-        _ytDownloadVideoId = null;
-      }
-    }));
-    return future;
   }
 
   /// Linux: download a YouTube URL's audio (M4A, or MP3 when
   /// [mp3]) with progress + cancel; it appears in the local list.
   Future<void> downloadYouTubeAudio(String urlOrId, {required bool mp3}) async {
-    if (!isDesktop || _downloadHandle != null) return;
+    if (!isLinuxDesktop || _downloadHandle != null) return;
     final id = parseYouTubeVideoId(urlOrId);
     if (id == null) {
       _message = _isAr
@@ -1354,7 +1181,6 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
       _emit();
       return;
     }
-    await _scanAndroidYoutubeDownloads();
     if (_libraryStatus != MusicLibraryStatus.granted) {
       await requestPhoneLibrary();
       return;
@@ -1587,6 +1413,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
   /// Pomodoro music toggle then drive this queue exactly like the
   /// local one, in background through the media session.
   Future<void> playYouTubeQueue(List<MusicTrack> tracks, int index) async {
+    // Android/Windows: YouTube plays only in the official visible
+    // player (youtube_embed.dart), never through this queue.
+    if (useOfficialYouTubePlayer) return;
     if (tracks.isEmpty || index < 0 || index >= tracks.length) return;
     _queue = List.of(tracks);
     await _playQueueAt(index);
@@ -1672,9 +1501,13 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     _emit();
   }
 
-  /// Real YouTube search (no API key), for the Musique tab.
+  /// Real YouTube search (no API key), Linux Musique tab only.
+  /// Android/Windows add by link only (approved preview: no
+  /// in-app search, no Data API key, no quota).
   Future<List<YoutubeSearchResult>> searchYouTube(String query) =>
-      _youtube.search(query);
+      useOfficialYouTubePlayer
+          ? Future.value(const <YoutubeSearchResult>[])
+          : _youtube.search(query);
 
   Future<void> _playQueueAt(int index,
       {bool auto = false, int skips = 0}) async {
@@ -1717,7 +1550,12 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     _musicPreparing = true;
     _emit();
     try {
-      if (track.isYoutube && isDesktop) {
+      if (!track.isYoutube) {
+        // Local music and the official YouTube player never play
+        // over each other.
+        YoutubeEmbedSession.instance.pause();
+      }
+      if (track.isYoutube && isLinuxDesktop) {
         // Linux: yt-dlp resolves the audio stream. One googlevideo
         // URL intermittently stalls in libmpv (setAudioSource never
         // completes / position stays 0) while a fresh resolve or
@@ -1812,249 +1650,10 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
         }
         _musicLoading = false;
       } else if (track.isYoutube) {
-        // Android: stream first (every candidate, fresh ExoPlayer
-        // between attempts), then — short tracks only — download
-        // itag 140 M4A to app storage (.part, then rename) and
-        // play the local file. Extraction succeeding while the
-        // position never advances (Sia « Snowman » UWCwaMY6Uo4)
-        // used to end in a generic error here; desktop already
-        // had this fallback via yt-dlp, Android had none. The
-        // downloaded copy stays in the local list (YouTube badge,
-        // delete removes it) and later taps play it offline
-        // without touching googlevideo at all.
-        _musicLoading = true;
-        _emit();
-        var loaded = false;
-        var downloadedNow = false;
-        YoutubeFailureKind? lastFailure;
-        // True while the current player has not loaded anything
-        // since it was created: avoids creating two fresh players
-        // back to back between attempts.
-        var playerIsFresh = false;
-
-        Future<void> freshPlayer() async {
-          if (playerIsFresh) return;
-          await _resetMusicPlayer();
-          playerIsFresh = true;
-        }
-
-        /// Plays a local file (offline copy / fresh download) on a
-        /// fresh player, with position proof. On failure the
-        /// player is reset again so the next attempt is clean.
-        Future<bool> playLocalFile(File file, String phase) async {
-          await freshPlayer();
-          if (stale()) return false;
-          Object? playError;
-          try {
-            await _musicPlayer
-                .setFilePath(file.path)
-                .timeout(const Duration(seconds: 15));
-            if (stale()) return false;
-            playerIsFresh = false;
-            unawaited(_musicPlayer
-                .play()
-                .then((_) {}, onError: (Object e) => playError = e));
-            if (await _waitForMusicProgress(stale)) {
-              _ytLog('YT_LOCAL_PLAY_OK', track.path, detail: 'phase=$phase');
-              return true;
-            }
-            if (stale()) return false;
-            throw playError ?? TimeoutException('youtube no progress');
-          } catch (e) {
-            if (stale()) return false;
-            lastFailure = classifyYoutubeFailure(e);
-            _ytLog(lastFailure!.logCode, track.path, detail: 'phase=$phase');
-            await _resetMusicPlayer();
-            playerIsFresh = true;
-            return false;
-          }
-        }
-
-        // 0) Offline copy from an earlier fallback: play it
-        //    directly, no extraction, no googlevideo, no data.
-        final offline = await _existingYoutubeOffline(track.path);
-        if (stale()) return;
-        if (offline != null) {
-          _ytLog('YT_OFFLINE_HIT', track.path);
-          loaded = await playLocalFile(offline, 'offline');
-          if (stale()) return;
-          if (!loaded) {
-            _ytLog('YT_OFFLINE_PLAY_FAILED', track.path, detail: 'next=stream');
-          }
-        }
-
-        for (var attempt = 0; attempt < 2 && !loaded && !stale(); attempt++) {
-          YoutubeResolvedAudio resolved;
-          try {
-            resolved = await _youtube.resolve(track.path,
-                forceRefresh: attempt > 0, attempt: attempt);
-          } on YoutubeAudioException catch (e) {
-            // Permanent failures (live/private/bad link) will not
-            // heal by rotating clients; transient ones might.
-            _ytLog(youtubeAudioErrorLogCode(e.kind), track.path,
-                detail: 'attempt=$attempt phase=resolve');
-            if (e.kind == YoutubeAudioError.live ||
-                e.kind == YoutubeAudioError.unavailable ||
-                e.kind == YoutubeAudioError.invalidLink ||
-                attempt == 1) {
-              rethrow;
-            }
-            lastFailure = classifyYoutubeFailure(e);
-            continue;
-          }
-          if (stale()) return;
-          // Refresh display metadata from YouTube (real title);
-          // keep the list title when the resolver has none.
-          track = MusicTrack(
-            path: track.path,
-            name: resolved.title.isNotEmpty ? resolved.title : track.name,
-            artist:
-                resolved.channel.isNotEmpty ? resolved.channel : track.artist,
-            album: 'YouTube',
-            durationMs: resolved.duration?.inMilliseconds ?? track.durationMs,
-            source: 'youtube',
-            artworkUrl: resolved.thumbnailUrl,
-          );
-          _queue[index] = track;
-          _currentTrack = track;
-          _emit();
-          _ytLog('YT_RESOLVED', track.path,
-              detail: 'attempt=$attempt '
-                  'itags=${resolved.streamCandidates.map((c) => c.effectiveItag ?? -1).join(',')} '
-                  'durationSec=${resolved.duration?.inSeconds ?? -1}');
-
-          // 1) Stream candidates, fresh player between attempts.
-          for (final candidate in resolved.streamCandidates.take(3)) {
-            if (stale() || loaded) break;
-            await freshPlayer();
-            if (stale()) return;
-            Object? playError;
-            try {
-              // Headers go natively to ExoPlayer (no proxy, see
-              // music_audio_handler.dart).
-              await _musicPlayer
-                  .setAudioSource(AudioSource.uri(candidate.url,
-                      headers: youtubePlaybackHeaders))
-                  .timeout(const Duration(seconds: 15));
-              if (stale()) return;
-              playerIsFresh = false;
-              unawaited(_musicPlayer
-                  .play()
-                  .then((_) {}, onError: (Object e) => playError = e));
-              if (await _waitForMusicProgress(stale,
-                  bound: const Duration(seconds: 10))) {
-                loaded = true;
-                _ytLog('YT_STREAM_OK', track.path,
-                    detail:
-                        'attempt=$attempt itag=${candidate.effectiveItag ?? -1}');
-                break;
-              }
-              if (stale()) return;
-              throw playError ?? TimeoutException('youtube no progress');
-            } catch (e) {
-              if (stale()) return;
-              lastFailure = classifyYoutubeFailure(e);
-              // Rejected (googlevideo said no) vs stalled (loaded,
-              // position never moved) stay distinct in the log
-              // and, if everything fails, in the friendly message.
-              _ytLog(lastFailure!.logCode, track.path,
-                  detail: 'attempt=$attempt '
-                      'itag=${candidate.effectiveItag ?? -1} phase=stream');
-              await _resetMusicPlayer();
-              playerIsFresh = true;
-            }
-          }
-          if (loaded || stale()) break;
-          _youtube.invalidate(track.path);
-
-          // 2) Download-then-play fallback, short tracks only.
-          final duration = resolved.duration ??
-              (track.durationMs > 0 ? track.duration : null);
-          if (!youtubeDownloadFallbackEligible(duration)) {
-            _ytLog('YT_DOWNLOAD_SKIPPED', track.path,
-                detail:
-                    'attempt=$attempt reason=duration durationSec=${duration?.inSeconds ?? -1}');
-            continue;
-          }
-          final m4a = resolved.m4aCandidate;
-          if (m4a == null) {
-            // Only WebM/Opus on offer: never save that as .m4a.
-            // The next attempt re-resolves via another client,
-            // which usually offers itag 140.
-            _ytLog('YT_DOWNLOAD_NO_M4A', track.path,
-                detail: 'attempt=$attempt');
-            continue;
-          }
-          try {
-            _youtubeDownloading = true;
-            _youtubeDownloadProgress = null;
-            _emit();
-            _ytLog('YT_DOWNLOAD_START', track.path,
-                detail: 'attempt=$attempt itag=${m4a.effectiveItag ?? -1}');
-            final file = await _downloadYoutubeOffline(track, resolved, m4a,
-                stale: stale);
-            // Keep/register the offline copy even if the student
-            // tapped another track meanwhile: the file is theirs.
-            await _registerYoutubeOffline(
-              file,
-              YoutubeOfflineMetadata(
-                videoId: track.path,
-                title: track.name,
-                channel: track.artist,
-                durationMs: duration!.inMilliseconds,
-                artworkUrl: resolved.thumbnailUrl,
-                downloadedAtSeconds:
-                    DateTime.now().millisecondsSinceEpoch ~/ 1000,
-              ),
-            );
-            downloadedNow = true;
-            _ytLog('YT_DOWNLOAD_OK', track.path,
-                detail: 'bytes=${await file.length()}');
-            if (stale()) return;
-            loaded = await playLocalFile(file, 'download');
-            if (stale()) return;
-            if (!loaded) {
-              _ytLog('YT_DOWNLOAD_PLAY_FAILED', track.path,
-                  detail: 'attempt=$attempt');
-            }
-          } on YoutubeAudioException catch (e) {
-            if (stale()) return;
-            lastFailure = classifyYoutubeFailure(e);
-            _ytLog(
-                switch (e.kind) {
-                  YoutubeAudioError.streamRejected => 'YT_DOWNLOAD_REJECTED',
-                  YoutubeAudioError.streamStalled => 'YT_DOWNLOAD_STALLED',
-                  _ => youtubeAudioErrorLogCode(e.kind),
-                },
-                track.path,
-                detail: 'attempt=$attempt phase=download');
-          } catch (e) {
-            if (stale()) return;
-            lastFailure = classifyYoutubeFailure(e);
-            _ytLog('YT_DOWNLOAD_FAILED', track.path,
-                detail: 'attempt=$attempt');
-          } finally {
-            if (!stale()) {
-              _youtubeDownloading = false;
-              _youtubeDownloadProgress = null;
-              _emit();
-            }
-          }
-        }
-        if (stale()) return;
-        if (!loaded) {
-          // Leave a clean player behind: the next tap (local song
-          // included) must not inherit this stall.
-          await _resetMusicPlayer();
-          throw YoutubeAudioException(
-              lastFailure?.audioError ?? YoutubeAudioError.extractionFailed);
-        }
-        if (downloadedNow && !auto) {
-          _message = _isAr
-              ? 'تنزّل الصوت: يخدم توا ويقعد في موسيقى التليفون، يخدم حتى بلا connexion.'
-              : "L'audio a été téléchargé : il joue maintenant et reste dans ta musique locale, même sans connexion.";
-        }
-        _musicLoading = false;
+        // Android/Windows never queue YouTube audio: the official
+        // visible player owns it. Reaching here means a stale
+        // queue entry; fail friendly instead of extracting.
+        throw const YoutubeAudioException(YoutubeAudioError.extractionFailed);
       } else if (!isDesktop) {
         if (track.isPhone) {
           await _musicPlayer
@@ -2171,7 +1770,9 @@ class PomodoroNotifier extends StateNotifier<PomodoroState> {
     final index = _queueIndex;
     if (index == null) return;
     final track = _currentTrack;
-    if (track != null && track.isYoutube) _youtube.invalidate(track.path);
+    if (track != null && track.isYoutube && isLinuxDesktop) {
+      _youtube.invalidate(track.path);
+    }
     await _playQueueAt(index);
   }
 
