@@ -25,7 +25,13 @@ const _track = MusicTrack(
 const _track2 =
     MusicTrack(path: '/tmp/other.mp3', name: 'Autre morceau', source: 'folder');
 
-PomodoroState _state({MusicTrack? track = _track, bool playing = true}) =>
+PomodoroState _state(
+        {MusicTrack? track = _track,
+        bool playing = true,
+        bool running = false,
+        int remaining = 25 * 60,
+        int total = 25 * 60,
+        PomodoroPhase phase = PomodoroPhase.focus}) =>
     PomodoroState(
         stats: FocusStats(),
         currentTrack: track,
@@ -33,10 +39,17 @@ PomodoroState _state({MusicTrack? track = _track, bool playing = true}) =>
         queueIndex: 0,
         musicPlaying: playing,
         musicPosition: const Duration(seconds: 30),
-        musicDuration: const Duration(minutes: 3));
+        musicDuration: const Duration(minutes: 3),
+        running: running,
+        remainingSeconds: remaining,
+        totalSeconds: total,
+        phase: phase);
+
+int opens = 0;
 
 Future<_Fake> _pump(WidgetTester tester, Size size, String path,
     {bool hideOnPomodoro = true, PomodoroState? state}) async {
+  opens = 0;
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -57,38 +70,72 @@ Future<_Fake> _pump(WidgetTester tester, Size size, String path,
           home: DesktopPlayerShell(
               currentPath: path,
               hideOnPomodoro: hideOnPomodoro,
+              onOpenFocus: () => opens++,
               child: const SizedBox.expand()))));
   await tester.pump(const Duration(milliseconds: 400));
   return fake;
 }
 
 void main() {
-  testWidgets('phone elsewhere: bubble, no bar; tap is play/pause only',
-      (tester) async {
-    final fake = await _pump(tester, const Size(390, 844), '/home');
+  testWidgets(
+      'phone elsewhere: round bubble + Pomodoro ring; tap opens Focus, '
+      'long-press toggles local music', (tester) async {
+    final fake = await _pump(tester, const Size(390, 844), '/home',
+        state: _state(running: true, remaining: 750, total: 1500));
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     expect(find.byKey(const ValueKey('desktop-player-bar')), findsNothing);
+    // Round again, not the 238px pill.
+    expect(tester.getSize(find.byKey(const ValueKey('music-bubble'))),
+        const Size(musicBubbleSize, musicBubbleSize));
+    // Ring = remaining fraction (750/1500), sky while focusing.
+    final ring = tester.widget<CircularProgressIndicator>(
+        find.byKey(const ValueKey('music-bubble-ring')));
+    expect(ring.value, 0.5);
+    expect(ring.color, const Color(0xFF38BDF8));
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opens, 1);
+    expect(fake.toggles, 0);
+    await tester.longPress(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(fake.toggles, 1);
-    expect(find.byKey(const ValueKey('music-bubble-mini')), findsNothing);
-    expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('music-bubble')));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(fake.toggles, 2);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop elsewhere: bubble, no bar; tap is play/pause only',
+  testWidgets('desktop elsewhere: round bubble; tap opens Focus',
       (tester) async {
     final fake = await _pump(tester, const Size(1440, 840), '/emploi');
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
-    expect(find.byKey(const ValueKey('desktop-player-bar')), findsNothing);
+    expect(tester.getSize(find.byKey(const ValueKey('music-bubble'))),
+        const Size(musicBubbleSize, musicBubbleSize));
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(fake.toggles, 1);
-    expect(find.byKey(const ValueKey('music-bubble-mini')), findsNothing);
+    expect(opens, 1);
+    expect(fake.toggles, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('timer only (no track): bubble with timer icon and ring',
+      (tester) async {
+    await _pump(tester, const Size(390, 844), '/home',
+        state:
+            _state(track: null, playing: false, running: true, remaining: 600));
+    expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
+    expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
+    final ring = tester.widget<CircularProgressIndicator>(
+        find.byKey(const ValueKey('music-bubble-ring')));
+    expect(ring.value, closeTo(600 / 1500, 0.001));
+    await tester.tap(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opens, 1);
+  });
+
+  testWidgets('paused timer: amber ring; break: green ring', (tester) async {
+    await _pump(tester, const Size(390, 844), '/home',
+        state: _state(track: null, playing: false, remaining: 600));
+    var ring = tester.widget<CircularProgressIndicator>(
+        find.byKey(const ValueKey('music-bubble-ring')));
+    expect(ring.color, const Color(0xFFF59E0B));
   });
 
   testWidgets('desktop Focus: full bar, no bubble', (tester) async {

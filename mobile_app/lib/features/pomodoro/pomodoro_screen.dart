@@ -8,6 +8,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/user_scope.dart';
@@ -154,6 +155,18 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
   void _pauseOfficialYoutubeIfHidden() {
     if (useOfficialYouTubePlayer && !(_page == 1 && _musicTab == 1)) {
       YoutubeEmbedSession.instance.pause();
+    }
+  }
+
+  /// Back arrow: pop when Focus was pushed (Accueil/Plus/bubble
+  /// push), otherwise land on Accueil. The bubble used to open
+  /// Focus with router.go(), which replaced the whole stack, so
+  /// maybePop() had nothing to pop and the arrow did nothing.
+  void _goBack() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/accueil');
     }
   }
 
@@ -906,12 +919,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 12, _page == 1 ? 10 : 16),
+          padding: EdgeInsets.fromLTRB(
+              8, _page == 1 ? 4 : 8, 8, _page == 1 ? 6 : 16),
           child: Row(
             children: [
               IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: _goBack,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                icon: Icon(Icons.arrow_back,
+                    color: Colors.white, size: _page == 1 ? 21 : 24),
                 tooltip: isAr ? 'رجوع' : 'Retour',
               ),
               Expanded(
@@ -920,20 +938,23 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     Text(title,
                         style: TextStyle(
                             color: Colors.white,
-                            fontSize: _page == 1 ? 17 : 19,
+                            fontSize: _page == 1 ? 16 : 19,
                             fontWeight: FontWeight.bold)),
                     SizedBox(height: 2),
                     Text(subtitle,
                         style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.85),
-                            fontSize: 12.5)),
+                            fontSize: _page == 1 ? 11.5 : 12.5)),
                   ],
                 ),
               ),
               IconButton(
                 onPressed: () => _setPage(_page == 2 ? 0 : 2),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 icon: Icon(_page == 2 ? Icons.timer_outlined : Icons.bar_chart,
-                    color: Colors.white),
+                    color: Colors.white, size: _page == 1 ? 21 : 24),
                 tooltip: _page == 2 ? 'Focus' : (isAr ? 'تقدّمي' : 'Mes stats'),
               ),
             ],
@@ -960,7 +981,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         top: false,
         child: Padding(
           padding: EdgeInsets.symmetric(
-              horizontal: 16, vertical: _page == 1 ? 5 : 8),
+              horizontal: 16, vertical: _page == 1 ? 3 : 8),
           child: Row(
             children: [
               for (var i = 0; i < 3; i++)
@@ -970,7 +991,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     onTap: () => _setPage(i),
                     child: Container(
                       padding:
-                          EdgeInsets.symmetric(vertical: _page == 1 ? 5 : 8),
+                          EdgeInsets.symmetric(vertical: _page == 1 ? 3 : 8),
                       decoration: BoxDecoration(
                         color: _page == i
                             ? (isDark ? _colLime : _colLimeSoft)
@@ -981,14 +1002,14 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(items[i].$1,
-                              size: _page == 1 ? 21 : 24,
+                              size: _page == 1 ? 19 : 24,
                               color: _page == i
                                   ? (isDark ? _colInk : _colTeal)
                                   : _colMuted),
-                          SizedBox(height: 2),
+                          SizedBox(height: 1),
                           Text(items[i].$2,
                               style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: _page == 1 ? 11.5 : 12.5,
                                   fontWeight: _page == i
                                       ? FontWeight.bold
                                       : FontWeight.normal,
@@ -1508,10 +1529,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     // stays visible (preview musique-player-fixe). On wide desktop
     // windows the player moves beside the list instead of below it.
     final tabBar = Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: isDark ? _colDarkSurface : _colPanelAlt,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _border(isDark)),
       ),
       child: Row(
@@ -1522,7 +1543,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => _setMusicTab(i),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
                   decoration: BoxDecoration(
                     color: _musicTab == i ? _card(isDark) : Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
@@ -1538,7 +1559,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 12.5,
                                 fontWeight: _musicTab == i
                                     ? FontWeight.bold
                                     : FontWeight.normal,
@@ -1558,7 +1579,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           child: Text('${tabs[i].$2}',
                               style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11.5,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.bold)),
                         ),
                       ],
@@ -1611,18 +1632,18 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           );
         }
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
           child: Column(
             children: [
               if (useOfficialYouTubePlayer) ...[
                 _stickyTimerCard(isAr, isDark, state),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
               ],
               tabBar,
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Expanded(child: listArea),
               if (!(useOfficialYouTubePlayer && _musicTab == 1)) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 _playerCard(isAr, isDark, state),
               ],
             ],
@@ -1640,7 +1661,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         borderRadius: BorderRadius.circular(999),
         onTap: () => ref.read(pomodoroProvider.notifier).setSortMode(mode),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           decoration: BoxDecoration(
             color:
                 selected ? _colLime : (isDark ? _colDarkSurface : Colors.white),
@@ -1652,7 +1673,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: selected ? _colInk : _text(isDark))),
         ),
@@ -1662,23 +1683,23 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
 
   Widget _trackArtwork(bool isAr, MusicTrack track, Color fallback) {
     final placeholder = Container(
-      width: 42,
-      height: 42,
+      width: 36,
+      height: 36,
       decoration: BoxDecoration(
         color: fallback,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(Icons.music_note, color: _colInk, size: 21),
+      child: Icon(Icons.music_note, color: _colInk, size: 18),
     );
     // Offline YouTube download: its thumbnail, decoded small.
     if (track.source == 'youtube-download' && track.artworkUrl.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Image.network(track.artworkUrl,
-            width: 42,
-            height: 42,
-            cacheWidth: 88,
-            cacheHeight: 88,
+            width: 36,
+            height: 36,
+            cacheWidth: 72,
+            cacheHeight: 72,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stack) => placeholder),
       );
@@ -1741,13 +1762,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           : (isCurrent ? state.musicDuration : Duration.zero);
       return InkWell(
         key: ValueKey(track.key),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => notifier.playTrack(i),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
             color: _card(isDark),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
                 color: isCurrent ? _colPink : _border(isDark),
                 width: isCurrent ? 1.6 : 1),
@@ -1755,7 +1776,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
           child: Row(
             children: [
               _trackArtwork(isAr, track, colors[i % colors.length]),
-              SizedBox(width: 12),
+              SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1769,7 +1790,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                               style: TextStyle(
                                   color: _text(isDark),
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 15)),
+                                  fontSize: 14)),
                         ),
                         if (track.source == 'youtube-download') ...[
                           SizedBox(width: 7),
@@ -1792,18 +1813,22 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     Text(subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: _colMuted, fontSize: 12.5)),
+                        style: TextStyle(color: _colMuted, fontSize: 11.5)),
                   ],
                 ),
               ),
               if (isCurrent && state.musicPlaying)
-                Icon(Icons.equalizer, color: _colPink, size: 20)
+                Icon(Icons.equalizer, color: _colPink, size: 18)
               else if (duration > Duration.zero)
                 Text(_fmtDuration(duration),
-                    style: TextStyle(color: _colMuted, fontSize: 13)),
+                    style: TextStyle(color: _colMuted, fontSize: 12)),
               if (!track.isPhone)
                 IconButton(
-                  icon: Icon(Icons.delete_outline, color: _colMuted, size: 20),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.all(5),
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: Icon(Icons.delete_outline, color: _colMuted, size: 18),
                   tooltip: isAr ? 'نحّي' : 'Retirer',
                   onPressed: () => notifier.removeTrack(i),
                 ),
@@ -1811,15 +1836,15 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 ReorderableDragStartListener(
                   index: i,
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-                    child: Icon(Icons.drag_handle, color: _colMuted),
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    child: Icon(Icons.drag_handle, color: _colMuted, size: 19),
                   ),
                 )
               else
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  padding: EdgeInsets.symmetric(horizontal: 4),
                   child: Icon(Icons.drag_handle,
-                      color: Color(0xFFC9C2B4), size: 20),
+                      color: Color(0xFFC9C2B4), size: 19),
                 ),
             ],
           ),
@@ -1898,11 +1923,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             hintText: isAr
                 ? 'لوّج على أغنية ولا فنان…'
                 : 'Chercher un morceau ou un artiste…',
-            prefixIcon: Icon(Icons.search, color: _colMuted, size: 20),
+            prefixIcon: Icon(Icons.search, color: _colMuted, size: 19),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 40, minHeight: 36),
             isDense: true,
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            hintStyle: TextStyle(fontSize: 13.5),
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            hintStyle: TextStyle(fontSize: 13),
             filled: true,
             fillColor: _card(isDark),
             border: OutlineInputBorder(
@@ -1915,7 +1942,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             ),
           ),
         ),
-        SizedBox(height: 8),
+        SizedBox(height: 6),
         Row(
           children: [
             _sortChip(isAr, isDark, MusicSortMode.newest,
@@ -1927,13 +1954,14 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 isAr ? 'ترتيبي' : 'Mon ordre', state),
           ],
         ),
-        SizedBox(height: 8),
+        SizedBox(height: 6),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            key: const ValueKey('local-music-list'),
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF1B1822) : const Color(0xFFF7EFD8),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: _border(isDark)),
             ),
             child: state.playlist.isEmpty
@@ -1977,12 +2005,12 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             scrollCacheExtent:
                                 const ScrollCacheExtent.pixels(400),
                             buildDefaultDragHandles: false,
-                            itemExtent: 64,
+                            itemExtent: 56,
                             itemCount: state.playlist.length,
                             onReorderItem: notifier.reorderTrack,
                             itemBuilder: (context, i) => Padding(
                               key: ValueKey('row-${state.playlist[i].key}'),
-                              padding: const EdgeInsets.only(bottom: 7),
+                              padding: const EdgeInsets.only(bottom: 5),
                               child: trackRow(i, draggable: true),
                             ),
                           )
@@ -1990,29 +2018,30 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             controller: _localScroll,
                             scrollCacheExtent:
                                 const ScrollCacheExtent.pixels(400),
-                            itemExtent: 64,
+                            itemExtent: 56,
                             itemCount: filtered.length,
                             itemBuilder: (context, index) => Padding(
-                              padding: const EdgeInsets.only(bottom: 7),
+                              padding: const EdgeInsets.only(bottom: 5),
                               child:
                                   trackRow(filtered[index], draggable: false),
                             ),
                           ),
           ),
         ),
-        SizedBox(height: 6),
+        SizedBox(height: 5),
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () => notifier.pickMusicFiles(),
-                icon: Icon(Icons.add, size: 18),
+                icon: Icon(Icons.add, size: 16),
                 label: Text(isAr ? 'زيد ملفات بيدي' : 'Ajouter des fichiers'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: isDark ? _colCream : _colTeal,
                   backgroundColor: _card(isDark),
                   side: BorderSide(color: _border(isDark)),
-                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  textStyle: const TextStyle(fontSize: 13),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
@@ -2022,9 +2051,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               SizedBox(width: 10),
               IconButton.filledTonal(
                 onPressed: () => notifier.refreshPhoneLibrary(),
-                icon: Icon(Icons.refresh, size: 20),
+                icon: Icon(Icons.refresh, size: 18),
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 tooltip: isAr
                     ? (isDesktop ? 'عاود اقرا المجلّد' : 'عاود اقرا التليفون')
                     : (isDesktop ? 'Relire le dossier' : 'Relire le téléphone'),
@@ -2048,13 +2078,14 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     // the per-second position updates never repaint it. No artwork
     // (picked file / nothing playing) keeps the plain ink card.
     return Container(
+      key: const ValueKey('music-player-card'),
       decoration: BoxDecoration(
         color: isDark ? _colPlayer : _colInk,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: isDark ? _colBorderDark : _colInk),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: [
             if (track != null && track.isYoutube && track.artworkUrl.isNotEmpty)
@@ -2118,7 +2149,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Column(
                 children: [
                   Text(
@@ -2131,7 +2162,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 16),
+                        fontSize: 15),
                   ),
                   SizedBox(height: 2),
                   Text(
@@ -2153,7 +2184,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                                           : 'Téléphone · offline'),
                       style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.65),
-                          fontSize: 12.5)),
+                          fontSize: 11.5)),
                   if (state.musicLoadFailed)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -2185,16 +2216,24 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
                       thumbColor: _colLime,
                       overlayColor: _colLime.withValues(alpha: 0.2),
+                      trackHeight: 3,
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 7),
+                      overlayShape:
+                          const RoundSliderOverlayShape(overlayRadius: 14),
                     ),
-                    child: Slider(
-                      value: duration.inMilliseconds == 0
-                          ? 0
-                          : position.inMilliseconds / duration.inMilliseconds,
-                      onChanged: duration.inMilliseconds == 0
-                          ? null
-                          : (v) => notifier.seekMusic(Duration(
-                              milliseconds:
-                                  (v * duration.inMilliseconds).round())),
+                    child: SizedBox(
+                      height: 30,
+                      child: Slider(
+                        value: duration.inMilliseconds == 0
+                            ? 0
+                            : position.inMilliseconds / duration.inMilliseconds,
+                        onChanged: duration.inMilliseconds == 0
+                            ? null
+                            : (v) => notifier.seekMusic(Duration(
+                                milliseconds:
+                                    (v * duration.inMilliseconds).round())),
+                      ),
                     ),
                   ),
                   Row(
@@ -2203,39 +2242,47 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       Text(_fmtDuration(position),
                           style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 12)),
+                              fontSize: 11.5)),
                       Text(
                           duration == Duration.zero
                               ? '--:--'
                               : _fmtDuration(duration),
                           style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 12)),
+                              fontSize: 11.5)),
                     ],
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.all(6),
+                        constraints:
+                            const BoxConstraints(minWidth: 40, minHeight: 40),
                         onPressed: notifier.toggleShuffle,
                         tooltip: isAr ? 'عشوائي' : 'Aléatoire',
                         icon: Icon(Icons.shuffle,
                             color: state.shuffle
                                 ? _colLime
                                 : Colors.white.withValues(alpha: 0.55),
-                            size: 23),
+                            size: 20),
                       ),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.all(6),
+                        constraints:
+                            const BoxConstraints(minWidth: 40, minHeight: 40),
                         onPressed: !state.hasMusicQueue
                             ? null
                             : () => notifier.previousTrack(),
                         icon: Icon(Icons.skip_previous,
-                            color: Colors.white, size: 30),
+                            color: Colors.white, size: 26),
                       ),
-                      SizedBox(width: 18),
+                      SizedBox(width: 10),
                       SizedBox(
-                        width: 62,
-                        height: 62,
+                        width: 52,
+                        height: 52,
                         child: FilledButton(
                           onPressed: !state.hasMusicQueue
                               ? null
@@ -2248,8 +2295,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           ),
                           child: state.musicLoading
                               ? SizedBox(
-                                  width: 26,
-                                  height: 26,
+                                  width: 22,
+                                  height: 22,
                                   child: CircularProgressIndicator(
                                       strokeWidth: 3, color: _colInk),
                                 )
@@ -2257,18 +2304,26 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                                   state.musicPlaying
                                       ? Icons.pause
                                       : Icons.play_arrow,
-                                  size: 32),
+                                  size: 28),
                         ),
                       ),
-                      SizedBox(width: 18),
+                      SizedBox(width: 10),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.all(6),
+                        constraints:
+                            const BoxConstraints(minWidth: 40, minHeight: 40),
                         onPressed: !state.hasMusicQueue
                             ? null
                             : () => notifier.nextTrack(),
                         icon: Icon(Icons.skip_next,
-                            color: Colors.white, size: 30),
+                            color: Colors.white, size: 26),
                       ),
                       IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.all(6),
+                        constraints:
+                            const BoxConstraints(minWidth: 40, minHeight: 40),
                         onPressed: notifier.cycleRepeatMode,
                         tooltip: isAr ? 'تكرار' : 'Répéter',
                         icon: Icon(
@@ -2278,7 +2333,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                             color: state.repeatMode == MusicRepeatMode.off
                                 ? Colors.white.withValues(alpha: 0.55)
                                 : _colLime,
-                            size: 23),
+                            size: 20),
                       ),
                     ],
                   ),
@@ -2303,11 +2358,11 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
         useOfficialYouTubePlayer ? session.playing : state.musicPlaying;
     return Container(
       key: ValueKey('yt-${video.id}'),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: _card(isDark),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
             color: isCurrent ? const Color(0xFFFF0000) : _border(isDark),
             width: isCurrent ? 1.6 : 1),
@@ -2321,21 +2376,21 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
               borderRadius: BorderRadius.circular(12),
               child: Image.network(
                 video.thumbnail,
-                width: 96,
-                height: 54,
-                cacheWidth: 192,
-                cacheHeight: 108,
+                width: 78,
+                height: 44,
+                cacheWidth: 156,
+                cacheHeight: 88,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) => Container(
-                  width: 96,
-                  height: 54,
+                  width: 78,
+                  height: 44,
                   color: const Color(0xFFFF0000),
                   child: Icon(Icons.play_arrow, color: Colors.white),
                 ),
               ),
             ),
           ),
-          SizedBox(width: 12),
+          SizedBox(width: 10),
           Expanded(
             child: InkWell(
               onTap: () => _playYtVideo(isAr, video),
@@ -2366,24 +2421,28 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       style: TextStyle(
                           color: _text(isDark),
                           fontWeight: FontWeight.bold,
-                          fontSize: 15)),
+                          fontSize: 13.5,
+                          height: 1.15)),
                   SizedBox(height: 2),
                   Text(
                       '${video.channel.isEmpty ? 'YouTube' : video.channel} · ${useOfficialYouTubePlayer ? (isCurrent && ytPlaying ? (isAr ? 'يخدم توا في المشغّل الرسمي' : 'en lecture dans le lecteur officiel') : (isAr ? 'المشغّل الرسمي · يخدم كان وهو باين' : 'lecteur officiel · visible uniquement')) : (isCurrent && state.musicPlaying ? (isAr ? 'يخدم توا · في الخلفية زادة' : 'en lecture · arrière-plan OK') : (isAr ? 'صوت في الخلفية' : 'audio en arrière-plan'))}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _colMuted, fontSize: 12.5)),
+                      style: TextStyle(color: _colMuted, fontSize: 11.5)),
                 ],
               ),
             ),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             icon: Icon(
                 isCurrent && ytPlaying
                     ? Icons.pause_circle_filled
                     : Icons.play_circle_fill,
                 color: Color(0xFFFF0000),
-                size: 30),
+                size: 26),
             tooltip: isAr ? 'شغّل' : 'Lire',
             onPressed: () => useOfficialYouTubePlayer
                 ? _playYtVideo(isAr, video)
@@ -2392,7 +2451,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     : _playYtVideo(isAr, video),
           ),
           PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert, color: _text(isDark)),
+            icon: Icon(Icons.more_vert, color: _text(isDark), size: 20),
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             tooltip: isAr ? 'عدّل القائمة' : 'Modifier la liste',
             onSelected: (choice) {
               if (choice == 'edit') _editYtVideoDialog(isAr, video);
@@ -2421,8 +2482,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             ReorderableDragStartListener(
               index: index,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-                child: Icon(Icons.drag_handle, color: _colMuted),
+                padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                child: Icon(Icons.drag_handle, color: _colMuted, size: 20),
               ),
             ),
         ],
@@ -2444,14 +2505,14 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     final sessionNo = (state.completedInCycle % 4) + 1;
     return Container(
       key: const ValueKey('sticky-timer-card'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFF2B2260), Color(0xFF3A1F56)],
           begin: AlignmentDirectional.centerStart,
           end: AlignmentDirectional.centerEnd,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF5546A8)),
         boxShadow: [
           BoxShadow(
@@ -2464,18 +2525,18 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       child: Row(
         children: [
           SizedBox(
-            width: 64,
-            height: 64,
+            width: 48,
+            height: 48,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 CustomPaint(
-                  size: const Size(64, 64),
+                  size: const Size(48, 48),
                   painter: _RingPainter(
                     fraction: fraction,
                     color: ringColor,
                     track: Colors.white.withValues(alpha: 0.18),
-                    stroke: 6,
+                    stroke: 5,
                   ),
                 ),
                 Text(
@@ -2484,12 +2545,12 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                         : (isAr ? 'راحة' : 'Pause'),
                     style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: 10,
                         fontWeight: FontWeight.bold)),
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2500,7 +2561,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   child: Text(_fmt(state.remainingSeconds),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 30,
+                        fontSize: 24,
                         fontWeight: FontWeight.w800,
                         fontFeatures: [FontFeature.tabularFigures()],
                       )),
@@ -2515,29 +2576,33 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                           : 'Pause · ensuite session $sessionNo'),
                   style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.75),
-                      fontSize: 12.5),
+                      fontSize: 11.5),
                 ),
               ],
             ),
           ),
           IconButton(
             onPressed: () => notifier.reset(),
-            icon: const Icon(Icons.restart_alt, color: Colors.white70),
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon:
+                const Icon(Icons.restart_alt, color: Colors.white70, size: 21),
             tooltip: isAr ? 'رجّع التايمر' : 'Réinitialiser',
           ),
           InkWell(
             borderRadius: BorderRadius.circular(999),
             onTap: () => state.running ? notifier.pause() : notifier.start(),
             child: Container(
-              width: 52,
-              height: 52,
+              width: 44,
+              height: 44,
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                     colors: [Color(0xFF7C5CFF), Color(0xFFEC4899)]),
               ),
               child: Icon(state.running ? Icons.pause : Icons.play_arrow,
-                  color: Colors.white, size: 28),
+                  color: Colors.white, size: 24),
             ),
           ),
         ],
@@ -2577,55 +2642,25 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              current?.title(isAr) ??
-                  (session.title.isNotEmpty
-                      ? session.title
-                      : (isAr
-                          ? 'مشغّل YouTube الرسمي'
-                          : 'Lecteur YouTube officiel')),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: _text(isDark),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15.5),
-            ),
-            Text(
-              isAr
-                  ? 'مشغّل YouTube الرسمي · يخدم كان وهو باين في الصفحة'
-                  : 'Lecteur YouTube officiel · visible uniquement',
-              style: TextStyle(color: _colMuted, fontSize: 12.5),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: const Color(0xFFF59E0B).withValues(alpha: 0.55)),
+            // Photo-1 header/subtitle/amber banner removed at his
+            // word: only the selected track name stays, one small
+            // line; nothing when no track is selected. The freed
+            // space goes to the list below.
+            if (current != null || session.title.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                current?.title(isAr) ?? session.title,
+                key: const ValueKey('youtube-track-name'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: _text(isDark),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline,
-                      color: Color(0xFFF59E0B), size: 19),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      isAr
-                          ? 'كي تخرج من صفحة Focus ولا تقفل الشاشة، الفيديو يقف وحدو — هذا شرط YouTube. التايمر يكمل يعدّ عادي.'
-                          : 'Si tu quittes Focus ou verrouilles l\'écran, la vidéo se met en pause — c\'est la règle YouTube. Le minuteur continue.',
-                      style: TextStyle(
-                          color: _text(isDark), fontSize: 12.5, height: 1.35),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ],
             if (session.hasError) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -2646,7 +2681,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 ],
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -2657,10 +2692,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     onSubmitted: (_) => _addYtLinkOfficial(isAr),
                     decoration: InputDecoration(
                       hintText: 'youtube.com/watch?v=…',
-                      prefixIcon: Icon(Icons.link, color: _colMuted),
+                      prefixIcon: Icon(Icons.link, color: _colMuted, size: 19),
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 40, minHeight: 36),
                       isDense: true,
+                      hintStyle: const TextStyle(fontSize: 13),
                       contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 11),
+                          horizontal: 10, vertical: 9),
                       filled: true,
                       fillColor: _card(isDark),
                       border: OutlineInputBorder(
@@ -2681,8 +2719,9 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF7C5CFF),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 12),
+                    textStyle: const TextStyle(fontSize: 13.5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
@@ -2698,7 +2737,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   style:
                       const TextStyle(color: Color(0xFFF59E0B), fontSize: 13)),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
@@ -2707,13 +2746,16 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                     style: TextStyle(
                         color: _text(isDark),
                         fontWeight: FontWeight.bold,
-                        fontSize: 16),
+                        fontSize: 15),
                   ),
                 ),
                 Text(isAr ? 'متزامنة مع حسابك' : 'Synchronisée avec ton compte',
-                    style: TextStyle(color: _colMuted, fontSize: 12.5)),
+                    style: TextStyle(color: _colMuted, fontSize: 11.5)),
                 PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert, color: _text(isDark)),
+                  icon: Icon(Icons.more_vert, color: _text(isDark), size: 20),
+                  padding: const EdgeInsets.all(4),
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
                   tooltip: isAr ? 'خيارات القائمة' : 'Options de la liste',
                   onSelected: (choice) {
                     if (choice == 'restore') _restoreYtDefaultsDialog(isAr);
@@ -2749,6 +2791,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                       ),
                     )
                   : ReorderableListView.builder(
+                      key: const ValueKey('youtube-list'),
                       scrollController: _ytScroll,
                       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                       buildDefaultDragHandles: false,
@@ -3061,8 +3104,8 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 fit: BoxFit.cover,
                 cacheWidth: 192,
                 errorBuilder: (context, error, stack) => Container(
-                  width: 96,
-                  height: 54,
+                  width: 78,
+                  height: 44,
                   color: const Color(0xFFFF0000),
                   child: Icon(Icons.play_arrow, color: Colors.white),
                 ),
