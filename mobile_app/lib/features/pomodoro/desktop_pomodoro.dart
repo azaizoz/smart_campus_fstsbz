@@ -27,7 +27,7 @@ extension _DesktopPomodoro on _PomodoroScreenState {
           child: Row(
             children: [
               IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: _goBack,
                 icon: const Icon(Icons.arrow_back, color: Colors.white),
                 tooltip: isAr ? 'رجوع' : 'Retour',
               ),

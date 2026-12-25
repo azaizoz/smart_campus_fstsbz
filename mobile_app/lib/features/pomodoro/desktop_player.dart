@@ -20,9 +20,14 @@ import 'youtube_embed.dart';
 /// * Everywhere else a Messenger-like bubble (62px) floats over the
 ///   app whenever a track is loaded (playing or paused): draggable,
 ///   snaps to the nearest edge with a light spring (320ms,
-///   transform/opacity only, no blur), tap is play/pause only
-///   (no mini-player page), drag onto the ✕ target hides it
-///   until the next track or the next play.
+///   transform/opacity only, no blur), tap is play/pause
+///   (local music when a track is loaded, otherwise the
+///   timer), long-press opens Focus, drag onto the ✕
+///   target hides it until the next track or the next play.
+///   The ring around the bubble is the Pomodoro timer: it
+///   shrinks with the remaining time and changes colour in
+///   pause/break. It also shows for a running/paused timer
+///   with no track loaded.
 /// * Fullscreen is the existing gradient player (no blur, no grey
 ///   blocks). The audio engine and YouTube extraction are untouched:
 ///   this file only changes where the controls live.
@@ -72,8 +77,7 @@ class DesktopPlayerShell extends ConsumerStatefulWidget {
   /// (club_admin): neither bar nor bubble ever shows.
   final bool hidePlayer;
 
-  /// Timer/local bubble tap returns to Focus (official-player
-  /// preview, Android/Windows). Null in the embedded shell.
+  /// Bubble long-press opens Focus. Null in the embedded shell.
   final VoidCallback? onOpenFocus;
 
   @override
@@ -86,6 +90,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
   Offset? _bubblePos; // top-left; null = default bottom-end corner
   String? _dismissedKey; // track key the bubble was hidden for
   bool _wasPlaying = false;
+  bool _wasRunning = false;
 
   bool get _isFocus {
     final path = widget.currentPath;
@@ -189,18 +194,20 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
     final state = ref.watch(pomodoroProvider);
     final wide = isDesktopPlayerWidth(context);
     final track = state.currentTrack;
-    final official = useOfficialYouTubePlayer;
-    final bubbleKey = track?.key ?? (state.running ? 'timer' : null);
-    final canShow = !_suppressed &&
-        (track != null || (official && state.running)) &&
-        !widget.hidePlayer;
+    final timerActive = state.running ||
+        (state.remainingSeconds > 0 &&
+            state.remainingSeconds < state.totalSeconds);
+    final bubbleKey = track?.key ?? (timerActive ? 'timer' : null);
+    final canShow =
+        !_suppressed && (track != null || timerActive) && !widget.hidePlayer;
     final dismissed = _dismissedKey != null && _dismissedKey == bubbleKey;
     final showBar = canShow && _isFocus && wide;
     final showBubble = canShow && !_isFocus && !dismissed && !_expanded;
     final showExpanded = canShow && _expanded;
     if ((track == null && _expanded) ||
         (_dismissedKey != null && bubbleKey != _dismissedKey) ||
-        (_dismissedKey != null && !_wasPlaying && state.musicPlaying)) {
+        (_dismissedKey != null && !_wasPlaying && state.musicPlaying) ||
+        (_dismissedKey != null && !_wasRunning && state.running)) {
       // Track ended/stopped while fullscreen: do not pop back open
       // on the next track. A hidden bubble returns on the next
       // track, or when playback restarts after a pause.
@@ -209,29 +216,28 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
         setState(() {
           if (track == null) _expanded = false;
           if (bubbleKey != _dismissedKey ||
-              (!_wasPlaying && state.musicPlaying)) {
+              (!_wasPlaying && state.musicPlaying) ||
+              (!_wasRunning && state.running)) {
             _dismissedKey = null;
           }
         });
       });
     }
-    if (_wasPlaying != state.musicPlaying) {
+    if (_wasPlaying != state.musicPlaying || _wasRunning != state.running) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _wasPlaying = state.musicPlaying;
+        if (mounted) {
+          _wasPlaying = state.musicPlaying;
+          _wasRunning = state.running;
+        }
       });
     }
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         final phone = size.width < 820;
-        // Official-player pill is wider (timer + label); Linux
-        // keeps the round 62px bubble exactly as before.
-        final bubbleW = official ? 238.0 : musicBubbleSize;
-        final isAr = Localizations.localeOf(context).languageCode == 'ar';
-        // Default: bottom corner above the phone bottom nav;
-        // pill sits at inline-start like the preview.
-        final defaultPos = Offset(
-            official && !isAr ? 14 : size.width - bubbleW - 14,
+        const bubbleW = musicBubbleSize;
+        // Default: bottom-end corner above the phone bottom nav.
+        final defaultPos = Offset(size.width - bubbleW - 14,
             size.height - musicBubbleSize - (phone ? 104 : 28));
         var pos = _bubblePos ?? defaultPos;
         pos = Offset(
@@ -309,12 +315,23 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                   key: const ValueKey('music-bubble'),
                   state: state,
                   dragging: _dragging,
-                  official: official,
-                  onTap: official
-                      ? () => widget.onOpenFocus?.call()
-                      : () => ref.read(pomodoroProvider.notifier).toggleMusic(),
-                  onLongPress: () =>
-                      ref.read(pomodoroProvider.notifier).toggleMusic(),
+                  // Tap = play/pause only (user-confirmed swap):
+                  // local music when a track is loaded (timer
+                  // keeps running, existing semantics), else
+                  // pause/resume the timer itself.
+                  onTap: () {
+                    final notifier = ref.read(pomodoroProvider.notifier);
+                    if (track != null) {
+                      notifier.toggleMusic();
+                    } else if (state.running) {
+                      notifier.pause();
+                    } else {
+                      notifier.start();
+                    }
+                  },
+                  onLongPress: () => widget.onOpenFocus != null
+                      ? widget.onOpenFocus!.call()
+                      : ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onDragStart: () => setState(() {
                     _dragging = true;
                     _bubblePos = pos;
@@ -384,15 +401,17 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
   }
 }
 
-/// Messenger-like floating bubble: circular artwork, progress ring,
-/// play/pause badge. Drag moves it (edge snap + ✕ dismiss handled by
-/// the shell); tap (or long-press) is play/pause only.
+/// Messenger-like floating bubble: circular artwork (or timer
+/// icon when no track), Pomodoro ring, play/pause badge. Drag
+/// moves it (edge snap + ✕ dismiss handled by the shell); tap
+/// is play/pause, long-press opens Focus. The ring is the
+/// Pomodoro remaining fraction, so it only repaints when the
+/// per-second timer state changes.
 class _MusicBubble extends StatelessWidget {
   const _MusicBubble({
     super.key,
     required this.state,
     required this.dragging,
-    this.official = false,
     required this.onTap,
     required this.onLongPress,
     required this.onDragStart,
@@ -402,10 +421,6 @@ class _MusicBubble extends StatelessWidget {
 
   final PomodoroState state;
   final bool dragging;
-
-  /// Android/Windows preview pill: timer + local-music state,
-  /// tap returns to Focus. Linux keeps the round bubble.
-  final bool official;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onDragStart;
@@ -414,12 +429,20 @@ class _MusicBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (official) return _pill(context);
-    final track = state.currentTrack!;
-    final duration = state.musicDuration.inMilliseconds;
-    final progress = duration == 0
+    final track = state.currentTrack;
+    final timerFraction = state.totalSeconds <= 0
         ? 0.0
-        : (state.musicPosition.inMilliseconds / duration).clamp(0.0, 1.0);
+        : (state.remainingSeconds / state.totalSeconds).clamp(0.0, 1.0);
+    final timerStarted = state.running ||
+        (state.remainingSeconds > 0 &&
+            state.remainingSeconds < state.totalSeconds);
+    final ringColor = !timerStarted
+        ? AppColors.lime
+        : !state.running
+            ? const Color(0xFFF59E0B) // paused: amber
+            : state.phase == PomodoroPhase.focus
+                ? const Color(0xFF38BDF8) // focus: sky, as timer strip
+                : const Color(0xFF34D399); // break: green
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -436,7 +459,7 @@ class _MusicBubble extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: AppColors.ink,
-            border: Border.all(color: AppColors.lime, width: 2),
+            border: Border.all(color: ringColor, width: 2),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.35),
@@ -452,22 +475,32 @@ class _MusicBubble extends StatelessWidget {
                 width: musicBubbleSize - 4,
                 height: musicBubbleSize - 4,
                 child: CircularProgressIndicator(
-                  value: progress,
-                  strokeWidth: 3,
-                  color: AppColors.lime,
+                  key: const ValueKey('music-bubble-ring'),
+                  value: timerStarted ? timerFraction : 0,
+                  strokeWidth: 3.5,
+                  color: ringColor,
                   backgroundColor: Colors.white.withValues(alpha: 0.18),
                 ),
               ),
-              DesktopTrackArtwork(track: track, size: 48, circle: true),
+              if (track != null)
+                DesktopTrackArtwork(track: track, size: 46, circle: true)
+              else
+                Icon(
+                  state.phase == PomodoroPhase.focus
+                      ? Icons.timer_outlined
+                      : Icons.free_breakfast_outlined,
+                  color: Colors.white,
+                  size: 27,
+                ),
               PositionedDirectional(
                 end: 1,
                 bottom: 1,
                 child: Container(
                   width: 20,
                   height: 20,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.lime,
+                    color: ringColor,
                   ),
                   child: state.musicLoading
                       ? const Padding(
@@ -476,101 +509,16 @@ class _MusicBubble extends StatelessWidget {
                               strokeWidth: 2, color: AppColors.ink),
                         )
                       : Icon(
-                          state.musicPlaying
-                              ? Icons.equalizer
-                              : Icons.play_arrow,
+                          track != null
+                              ? (state.musicPlaying
+                                  ? Icons.equalizer
+                                  : Icons.play_arrow)
+                              : (state.running
+                                  ? Icons.pause
+                                  : Icons.play_arrow),
                           size: 13,
                           color: AppColors.ink,
                         ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Preview pill: gradient, state dot, remaining time, label.
-  /// Timer-only (◷) or local-music-playing (♪); never YouTube.
-  Widget _pill(BuildContext context) {
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
-    final localPlaying = state.musicPlaying && state.currentTrack != null;
-    final isFocus = state.phase == PomodoroPhase.focus;
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      onPanStart: (_) => onDragStart(),
-      onPanUpdate: (d) => onDragUpdate(d.delta),
-      onPanEnd: (_) => onDragEnd(),
-      child: AnimatedScale(
-        scale: dragging ? 1.05 : 1.0,
-        duration: musicBubbleAnim,
-        curve: Curves.easeOutBack,
-        child: Container(
-          width: 238,
-          height: musicBubbleSize,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF2B2260), Color(0xFF3A1F56)],
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
-            ),
-            border: Border.all(color: const Color(0xFF5546A8)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                      colors: [Color(0xFF7C5CFF), Color(0xFFEC4899)]),
-                ),
-                child: Icon(localPlaying ? Icons.music_note : Icons.schedule,
-                    color: Colors.white, size: 19),
-              ),
-              const SizedBox(width: 10),
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(_fmt(Duration(seconds: state.remainingSeconds)),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    )),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  localPlaying
-                      ? (isAr
-                          ? 'موسيقى التليفون تخدم · ارجع لـ Focus'
-                          : 'Musique locale · retour Focus')
-                      : (isFocus
-                          ? (isAr
-                              ? 'جلسة تركيز · ارجع لـ Focus'
-                              : 'Session focus · retour Focus')
-                          : (isAr
-                              ? 'استراحة · ارجع لـ Focus'
-                              : 'Pause · retour Focus')),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 11.5,
-                      height: 1.25),
                 ),
               ),
             ],

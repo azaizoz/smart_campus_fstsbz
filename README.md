@@ -25,16 +25,16 @@ Built for the **IZ Academy hackathon (5–6 December 2026)** and developed since
 into a complete V2 used with real FSTSBZ data — including the full SI2-Gr1
 semester-1 timetable (27 sessions) and 44 published course PDFs.
 
-**Current release: [v1.3.23](https://github.com/azaizoz/smart_campus_fstsbz/releases/tag/v1.3.23)**
+**Current release: [v1.3.24](https://github.com/azaizoz/smart_campus_fstsbz/releases/tag/v1.3.24)**
 (25 December 2026).
 
 ## Download
 
 | Platform | File | Size | Install |
 |---|---|---|---|
-| 🤖 Android | [`mon-campus-v1.3.23-android.apk`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-android.apk) | ~34 MB | Download the APK and install it (allow installs from your browser/files app if Android asks). If Android reports a signing conflict with an older build, uninstall the old one first. |
-| 🪟 Windows | [`mon-campus-v1.3.23-windows-x64.zip`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-windows-x64.zip) | ~34 MB | Unzip anywhere and run `mon_campus.exe`. If SmartScreen warns, choose **More info → Run anyway**. YouTube uses the official embedded player (WebView2, included in modern Windows) — no `yt-dlp`/`ffmpeg` bundled any more. |
-| 🐧 Linux | [`mon-campus-v1.3.23-linux-x64.tar.gz`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-linux-x64.tar.gz) | ~17 MB | `tar xzf mon-campus-v1.3.23-linux-x64.tar.gz`, then run `./mon-campus-linux/mon_campus`. The binary sets up its bundled `libmpv` itself, so every launch path (direct, wrapper, file manager) behaves the same. |
+| 🤖 Android | [`mon-campus-v1.3.24-android.apk`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.24/mon-campus-v1.3.24-android.apk) | ~34 MB | Download the APK and install it (allow installs from your browser/files app if Android asks). If Android reports a signing conflict with an older build, uninstall the old one first. |
+| 🪟 Windows | [`mon-campus-v1.3.24-windows-x64.zip`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.24/mon-campus-v1.3.24-windows-x64.zip) | ~34 MB | Unzip anywhere and run `mon_campus.exe`. If SmartScreen warns, choose **More info → Run anyway**. YouTube uses the official embedded player (WebView2, included in modern Windows) — no `yt-dlp`/`ffmpeg` bundled any more. |
+| 🐧 Linux | [`mon-campus-v1.3.24-linux-x64.tar.gz`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.24/mon-campus-v1.3.24-linux-x64.tar.gz) | ~17 MB | `tar xzf mon-campus-v1.3.24-linux-x64.tar.gz`, then run `./mon-campus-linux/mon_campus`. The binary sets up its bundled `libmpv` itself, so every launch path (direct, wrapper, file manager) behaves the same. |
 
 All builds talk to the production backend. The admin dashboard is on the web:
 
@@ -60,20 +60,30 @@ Password for every demo account: `DemoPassword2026!`
 | Student | `student.si2g1@moncampus.local` (real SI2-Gr1 timetable + cours), `student.si1g1` … `student.si1g5`, `student.tic1g1` … `student.tic1g3`, `student.tic2g1`, `student.one/two/three` |
 | Club admin | `club.air@moncampus.local`, `club.acm@moncampus.local`, `club.evox@moncampus.local` |
 
-## What's new in v1.3.23
+## What's new in v1.3.24
 
-- **Official YouTube player (Android + Windows)** — YouTube now plays in the
-  official embedded IFrame player, visible in **Focus / Musique** with the
-  Pomodoro timer pinned above it while you scroll. Add videos by link to your
-  account-synced list; leaving Focus, switching tab or locking the screen
-  pauses the video and keeps its position. No audio extraction, no M4A
-  download, no background YouTube and no in-app search on Android/Windows —
-  the Windows zip drops from ~95 MB to ~34 MB (no `yt-dlp`/`ffmpeg`).
-- **Local music unchanged** — phone/folder songs still play in the background
-  with lock-screen controls; the floating bubble is now a timer/local-music
-  pill (tap = back to Focus, long-press = play/pause local music).
-- **Music list loads once** — the phone music library is cached per account
-  and the app remembers where you scrolled in the music lists.
+- **Round bubble with Pomodoro ring** — outside **Focus**, the floating
+  bubble is round again, with a ring around it that shrinks with the
+  Pomodoro time left (sky in focus, green in break, yellow when paused).
+  **Tap = play/pause only** (local music if a song is loaded, otherwise the
+  timer); **long-press opens Focus**. Drag, snap-to-edge and dismiss are
+  unchanged, and the bubble also shows while the timer runs without music.
+- **Timer strip returns to Pomodoro** — in **Musique**, tapping the Focus
+  ring/label in the compact timer strip goes back to the Pomodoro page;
+  the reset and pause/play buttons keep their behaviour.
+- **Back arrow fixed** — opening Focus from the bubble no longer replaces
+  the navigation stack, so the back arrow returns to the previous page
+  (Accueil fallback), on phone and desktop top bar alike.
+- **More room for the music lists** — the "Lecteur YouTube officiel"
+  title/subtitle and the amber info banner are gone (only the track name
+  stays), and the YouTube and local-music rows, tabs, search and player
+  controls are compacted: about 5 YouTube rows and 6 local songs are now
+  visible instead of 2–3, with no function removed.
+- **Official YouTube player (Android + Windows)** — unchanged from
+  v1.3.23: visible IFrame player in Focus/Musique, timer pinned while
+  scrolling, add-by-link only, leaving/locking pauses keeping position,
+  no extraction/download/background/search, no `yt-dlp`/`ffmpeg` bundled
+  (WebView2, included in modern Windows).
 - **Linux unchanged** — it keeps its previous YouTube behaviour
   (yt-dlp search/download/background playback and the round bubble).
 
@@ -277,7 +287,7 @@ the release zip (~34 MB, no yt-dlp/ffmpeg — official YouTube player).
 ### Tests
 
 ```bash
-cd mobile_app && flutter analyze && flutter test   # 148 tests
+cd mobile_app && flutter analyze && flutter test   # 155 tests
 cd backend && npx tsc --noEmit && npm test
 cd admin_web && npm run build
 ```

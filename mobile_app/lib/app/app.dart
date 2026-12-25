@@ -235,7 +235,9 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                           currentPath: path,
                           hideOnPomodoro: true,
                           hidePlayer: hidePlayer,
-                          onOpenFocus: () => router.go('/pomodoro'),
+                          // push (not go): go() replaced the whole stack, so
+                          // the Focus back arrow had nothing to pop.
+                          onOpenFocus: () => router.push('/pomodoro'),
                           child: child,
                         );
                       }
@@ -245,7 +247,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                           currentPath: path,
                           hideOnPomodoro: true,
                           hidePlayer: hidePlayer,
-                          onOpenFocus: () => router.go('/pomodoro'),
+                          onOpenFocus: () => router.push('/pomodoro'),
                           child: Row(
                             children: [
                               // Material: the sidebar sits outside the Navigator,
