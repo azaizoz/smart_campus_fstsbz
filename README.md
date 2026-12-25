@@ -317,3 +317,7 @@ cd admin_web && npm run build
 
 Made by **Mohamed Aziz Riahi** ([@azaizoz](https://github.com/azaizoz)) for
 FST Sidi Bouzid. 🇹🇳
+
+## License
+
+Mon Campus is open-source software licensed under the [MIT License](LICENSE).
