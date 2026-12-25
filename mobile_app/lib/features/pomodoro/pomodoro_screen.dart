@@ -2524,30 +2524,42 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CustomPaint(
-                  size: const Size(48, 48),
-                  painter: _RingPainter(
-                    fraction: fraction,
-                    color: ringColor,
-                    track: Colors.white.withValues(alpha: 0.18),
-                    stroke: 5,
-                  ),
+          // Tapping the Focus ring/label returns to the Pomodoro
+          // page (user-confirmed); reset/pause on the right keep
+          // their own behaviour and never navigate.
+          GestureDetector(
+            key: const ValueKey('sticky-timer-focus-ring'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _setPage(0),
+            child: Semantics(
+              button: true,
+              label: isAr ? 'ارجع للبومودورو' : 'Retour au Pomodoro',
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(48, 48),
+                      painter: _RingPainter(
+                        fraction: fraction,
+                        color: ringColor,
+                        track: Colors.white.withValues(alpha: 0.18),
+                        stroke: 5,
+                      ),
+                    ),
+                    Text(
+                        isFocus
+                            ? (isAr ? 'تركيز' : 'Focus')
+                            : (isAr ? 'راحة' : 'Pause'),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold)),
+                  ],
                 ),
-                Text(
-                    isFocus
-                        ? (isAr ? 'تركيز' : 'Focus')
-                        : (isAr ? 'راحة' : 'Pause'),
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold)),
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -2582,6 +2594,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             ),
           ),
           IconButton(
+            key: const ValueKey('sticky-timer-reset'),
             onPressed: () => notifier.reset(),
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.all(6),
@@ -2591,6 +2604,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             tooltip: isAr ? 'رجّع التايمر' : 'Réinitialiser',
           ),
           InkWell(
+            key: const ValueKey('sticky-timer-play-pause'),
             borderRadius: BorderRadius.circular(999),
             onTap: () => state.running ? notifier.pause() : notifier.start(),
             child: Container(

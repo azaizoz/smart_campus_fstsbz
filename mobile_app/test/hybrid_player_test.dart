@@ -11,9 +11,21 @@ class _Fake extends PomodoroNotifier {
   }
   void setS(PomodoroState s) => state = s;
   int toggles = 0;
+  int starts = 0;
+  int pauses = 0;
   @override
   Future<void> toggleMusic() async {
     toggles++;
+  }
+
+  @override
+  Future<void> start() async {
+    starts++;
+  }
+
+  @override
+  Future<void> pause() async {
+    pauses++;
   }
 }
 
@@ -78,8 +90,8 @@ Future<_Fake> _pump(WidgetTester tester, Size size, String path,
 
 void main() {
   testWidgets(
-      'phone elsewhere: round bubble + Pomodoro ring; tap opens Focus, '
-      'long-press toggles local music', (tester) async {
+      'phone elsewhere: round bubble + Pomodoro ring; tap is '
+      'play/pause, long-press opens Focus', (tester) async {
     final fake = await _pump(tester, const Size(390, 844), '/home',
         state: _state(running: true, remaining: 750, total: 1500));
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
@@ -92,32 +104,41 @@ void main() {
         find.byKey(const ValueKey('music-bubble-ring')));
     expect(ring.value, 0.5);
     expect(ring.color, const Color(0xFF38BDF8));
+    // Both music + timer active: tap toggles the music only,
+    // the timer keeps running (existing semantics).
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(opens, 1);
-    expect(fake.toggles, 0);
+    expect(fake.toggles, 1);
+    expect(fake.pauses, 0);
+    expect(opens, 0);
     await tester.longPress(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(opens, 1);
     expect(fake.toggles, 1);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop elsewhere: round bubble; tap opens Focus',
-      (tester) async {
+  testWidgets(
+      'desktop elsewhere: round bubble; tap play/pause, '
+      'long-press opens Focus', (tester) async {
     final fake = await _pump(tester, const Size(1440, 840), '/emploi');
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     expect(tester.getSize(find.byKey(const ValueKey('music-bubble'))),
         const Size(musicBubbleSize, musicBubbleSize));
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(fake.toggles, 1);
+    expect(opens, 0);
+    await tester.longPress(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(opens, 1);
-    expect(fake.toggles, 0);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('timer only (no track): bubble with timer icon and ring',
-      (tester) async {
-    await _pump(tester, const Size(390, 844), '/home',
+  testWidgets(
+      'timer only (no track): bubble with timer icon and ring; '
+      'tap pauses/resumes timer', (tester) async {
+    final fake = await _pump(tester, const Size(390, 844), '/home',
         state:
             _state(track: null, playing: false, running: true, remaining: 600));
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
@@ -127,15 +148,25 @@ void main() {
     expect(ring.value, closeTo(600 / 1500, 0.001));
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(fake.pauses, 1);
+    expect(fake.toggles, 0);
+    expect(opens, 0);
+    await tester.longPress(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(opens, 1);
   });
 
   testWidgets('paused timer: amber ring; break: green ring', (tester) async {
-    await _pump(tester, const Size(390, 844), '/home',
+    final fake = await _pump(tester, const Size(390, 844), '/home',
         state: _state(track: null, playing: false, remaining: 600));
     var ring = tester.widget<CircularProgressIndicator>(
         find.byKey(const ValueKey('music-bubble-ring')));
     expect(ring.color, const Color(0xFFF59E0B));
+    // Paused timer only: tap resumes the timer, no navigation.
+    await tester.tap(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(fake.starts, 1);
+    expect(opens, 0);
   });
 
   testWidgets('desktop Focus: full bar, no bubble', (tester) async {

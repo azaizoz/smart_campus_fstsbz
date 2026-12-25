@@ -20,8 +20,9 @@ import 'youtube_embed.dart';
 /// * Everywhere else a Messenger-like bubble (62px) floats over the
 ///   app whenever a track is loaded (playing or paused): draggable,
 ///   snaps to the nearest edge with a light spring (320ms,
-///   transform/opacity only, no blur), tap opens Focus,
-///   long-press is local-music play/pause, drag onto the ✕
+///   transform/opacity only, no blur), tap is play/pause
+///   (local music when a track is loaded, otherwise the
+///   timer), long-press opens Focus, drag onto the ✕
 ///   target hides it until the next track or the next play.
 ///   The ring around the bubble is the Pomodoro timer: it
 ///   shrinks with the remaining time and changes colour in
@@ -76,7 +77,7 @@ class DesktopPlayerShell extends ConsumerStatefulWidget {
   /// (club_admin): neither bar nor bubble ever shows.
   final bool hidePlayer;
 
-  /// Bubble tap opens Focus. Null in the embedded shell.
+  /// Bubble long-press opens Focus. Null in the embedded shell.
   final VoidCallback? onOpenFocus;
 
   @override
@@ -314,11 +315,23 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                   key: const ValueKey('music-bubble'),
                   state: state,
                   dragging: _dragging,
-                  onTap: () => widget.onOpenFocus != null
+                  // Tap = play/pause only (user-confirmed swap):
+                  // local music when a track is loaded (timer
+                  // keeps running, existing semantics), else
+                  // pause/resume the timer itself.
+                  onTap: () {
+                    final notifier = ref.read(pomodoroProvider.notifier);
+                    if (track != null) {
+                      notifier.toggleMusic();
+                    } else if (state.running) {
+                      notifier.pause();
+                    } else {
+                      notifier.start();
+                    }
+                  },
+                  onLongPress: () => widget.onOpenFocus != null
                       ? widget.onOpenFocus!.call()
                       : ref.read(pomodoroProvider.notifier).toggleMusic(),
-                  onLongPress: () =>
-                      ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onDragStart: () => setState(() {
                     _dragging = true;
                     _bubblePos = pos;
@@ -391,7 +404,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
 /// Messenger-like floating bubble: circular artwork (or timer
 /// icon when no track), Pomodoro ring, play/pause badge. Drag
 /// moves it (edge snap + ✕ dismiss handled by the shell); tap
-/// opens Focus, long-press toggles local music. The ring is the
+/// is play/pause, long-press opens Focus. The ring is the
 /// Pomodoro remaining fraction, so it only repaints when the
 /// per-second timer state changes.
 class _MusicBubble extends StatelessWidget {

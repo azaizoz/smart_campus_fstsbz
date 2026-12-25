@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mon_campus/core/platform.dart';
 import 'package:mon_campus/features/exams/exams_provider.dart';
 import 'package:mon_campus/features/matieres/matieres_provider.dart';
 import 'package:mon_campus/features/pomodoro/desktop_player.dart';
@@ -17,8 +18,30 @@ class _FakePomodoro extends PomodoroNotifier {
     state = s;
   }
   void setS(PomodoroState s) => state = s;
+  int toggles = 0;
+  int starts = 0;
+  int pauses = 0;
+  int resets = 0;
   @override
-  Future<void> toggleMusic() async {}
+  Future<void> toggleMusic() async {
+    toggles++;
+  }
+
+  @override
+  Future<void> start() async {
+    starts++;
+  }
+
+  @override
+  Future<void> pause() async {
+    pauses++;
+  }
+
+  @override
+  Future<void> reset() async {
+    resets++;
+  }
+
   @override
   Future<Uint8List?> trackArtwork(MusicTrack track) async => null;
 }
@@ -57,7 +80,7 @@ PomodoroState _state() {
   );
 }
 
-Future<void> _pump(WidgetTester tester) async {
+Future<_FakePomodoro> _pump(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(392, 872);
   tester.view.devicePixelRatio = 1;
@@ -104,14 +127,21 @@ Future<void> _pump(WidgetTester tester) async {
     child: MaterialApp.router(routerConfig: router),
   ));
   await tester.pump(const Duration(milliseconds: 500));
+  return fake;
 }
 
 void main() {
-  testWidgets('bubble -> Focus -> back arrow -> Accueil', (tester) async {
-    await _pump(tester);
+  testWidgets(
+      'bubble tap play/pause (no nav); long-press -> Focus '
+      '-> back arrow -> Accueil', (tester) async {
+    final fake = await _pump(tester);
     expect(find.text('Accueil test'), findsOneWidget);
     expect(find.byKey(const ValueKey('music-bubble')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('music-bubble')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(fake.toggles, 1);
+    expect(find.text('Accueil test'), findsOneWidget);
+    await tester.longPress(find.byKey(const ValueKey('music-bubble')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Retour'), findsOneWidget);
     await tester.tap(find.byTooltip('Retour'));
@@ -135,9 +165,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('bubble -> Focus -> system back -> Accueil', (tester) async {
+  testWidgets('bubble long-press -> Focus -> system back -> Accueil',
+      (tester) async {
     await _pump(tester);
-    await tester.tap(find.byKey(const ValueKey('music-bubble')));
+    await tester.longPress(find.byKey(const ValueKey('music-bubble')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Retour'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -183,6 +214,36 @@ void main() {
     expect(find.text('Ajouter des fichiers'), findsOneWidget);
     expect(find.byIcon(Icons.shuffle), findsOneWidget);
     expect(find.byIcon(Icons.repeat), findsOneWidget);
+    // Flush the auth secret-store timeout timer created in _load.
+    await tester.pump(const Duration(seconds: 6));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'timer strip: Focus ring -> Pomodoro; reset/pause '
+      'do not navigate', (tester) async {
+    // Test host is Linux: force the official-player surfaces so
+    // the sticky timer strip renders like on Android/Windows.
+    officialYouTubePlayerOverrideForTest = true;
+    addTearDown(() => officialYouTubePlayerOverrideForTest = null);
+    final fake = await _pump(tester);
+    await tester.tap(find.text('Ouvrir Focus'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sticky-timer-card')), findsOneWidget);
+    // Reset and pause keep their behaviour, no navigation.
+    await tester.tap(find.byKey(const ValueKey('sticky-timer-reset')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.resets, 1);
+    expect(find.byKey(const ValueKey('sticky-timer-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sticky-timer-play-pause')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.pauses, 1);
+    expect(find.byKey(const ValueKey('sticky-timer-card')), findsOneWidget);
+    // Focus ring/label returns to the Pomodoro page.
+    await tester.tap(find.byKey(const ValueKey('sticky-timer-focus-ring')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sticky-timer-card')), findsNothing);
+    expect(find.byKey(const ValueKey('local-music-list')), findsNothing);
     // Flush the auth secret-store timeout timer created in _load.
     await tester.pump(const Duration(seconds: 6));
     expect(tester.takeException(), isNull);
