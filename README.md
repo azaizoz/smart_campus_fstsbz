@@ -25,16 +25,16 @@ Built for the **IZ Academy hackathon (5–6 December 2026)** and developed since
 into a complete V2 used with real FSTSBZ data — including the full SI2-Gr1
 semester-1 timetable (27 sessions) and 44 published course PDFs.
 
-**Current release: [v1.3.22](https://github.com/azaizoz/smart_campus_fstsbz/releases/tag/v1.3.22)**
-(24 December 2026).
+**Current release: [v1.3.23](https://github.com/azaizoz/smart_campus_fstsbz/releases/tag/v1.3.23)**
+(25 December 2026).
 
 ## Download
 
 | Platform | File | Size | Install |
 |---|---|---|---|
-| 🤖 Android | [`mon-campus-v1.3.22-android.apk`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-android.apk) | ~35 MB | Download the APK and install it (allow installs from your browser/files app if Android asks). If Android reports a signing conflict with an older build, uninstall the old one first. |
-| 🪟 Windows | [`mon-campus-v1.3.22-windows-x64.zip`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-windows-x64.zip) | ~95 MB | Unzip anywhere and run `mon_campus.exe`. If SmartScreen warns, choose **More info → Run anyway**. The zip bundles `yt-dlp.exe` and `ffmpeg.exe` next to the app for YouTube audio/download. |
-| 🐧 Linux | [`mon-campus-v1.3.22-linux-x64.tar.gz`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.22/mon-campus-v1.3.22-linux-x64.tar.gz) | ~17 MB | `tar xzf mon-campus-v1.3.22-linux-x64.tar.gz`, then run `./mon-campus-linux/mon_campus`. The binary sets up its bundled `libmpv` itself, so every launch path (direct, wrapper, file manager) behaves the same. |
+| 🤖 Android | [`mon-campus-v1.3.23-android.apk`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-android.apk) | ~34 MB | Download the APK and install it (allow installs from your browser/files app if Android asks). If Android reports a signing conflict with an older build, uninstall the old one first. |
+| 🪟 Windows | [`mon-campus-v1.3.23-windows-x64.zip`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-windows-x64.zip) | ~34 MB | Unzip anywhere and run `mon_campus.exe`. If SmartScreen warns, choose **More info → Run anyway**. YouTube uses the official embedded player (WebView2, included in modern Windows) — no `yt-dlp`/`ffmpeg` bundled any more. |
+| 🐧 Linux | [`mon-campus-v1.3.23-linux-x64.tar.gz`](https://github.com/azaizoz/smart_campus_fstsbz/releases/download/v1.3.23/mon-campus-v1.3.23-linux-x64.tar.gz) | ~17 MB | `tar xzf mon-campus-v1.3.23-linux-x64.tar.gz`, then run `./mon-campus-linux/mon_campus`. The binary sets up its bundled `libmpv` itself, so every launch path (direct, wrapper, file manager) behaves the same. |
 
 All builds talk to the production backend. The admin dashboard is on the web:
 
@@ -60,21 +60,22 @@ Password for every demo account: `DemoPassword2026!`
 | Student | `student.si2g1@moncampus.local` (real SI2-Gr1 timetable + cours), `student.si1g1` … `student.si1g5`, `student.tic1g1` … `student.tic1g3`, `student.tic2g1`, `student.one/two/three` |
 | Club admin | `club.air@moncampus.local`, `club.acm@moncampus.local`, `club.evox@moncampus.local` |
 
-## What's new in v1.3.22
+## What's new in v1.3.23
 
-- **Hybrid music player** — the full player bar lives in **Focus**; on every
-  other page it becomes a floating Messenger-style **bubble**: drag it, it
-  snaps to the edge with a light spring animation, tap = play/pause only,
-  drag to ✕ to hide it until the next track. No mini-player page, no layout
-  overflow, zero new packages.
-- **Windows YouTube like Linux** — bundled `yt-dlp` + `ffmpeg`: play YouTube
-  audio and download M4A/MP3 to `Documents\MonCampus\Musique`, with the same
-  retry/cache logic as Linux. (That is why the Windows zip is ~95 MB.)
-- **Android download-then-play** — if a YouTube stream extracts fine but never
-  starts in the player, the app downloads the M4A and plays it locally
-  (it stays available offline), with a fresh player per attempt.
-- **Loading-state fix** — switching quickly from a YouTube attempt to a local
-  song no longer leaves a stuck “Préparation de l'audio…” spinner.
+- **Official YouTube player (Android + Windows)** — YouTube now plays in the
+  official embedded IFrame player, visible in **Focus / Musique** with the
+  Pomodoro timer pinned above it while you scroll. Add videos by link to your
+  account-synced list; leaving Focus, switching tab or locking the screen
+  pauses the video and keeps its position. No audio extraction, no M4A
+  download, no background YouTube and no in-app search on Android/Windows —
+  the Windows zip drops from ~95 MB to ~34 MB (no `yt-dlp`/`ffmpeg`).
+- **Local music unchanged** — phone/folder songs still play in the background
+  with lock-screen controls; the floating bubble is now a timer/local-music
+  pill (tap = back to Focus, long-press = play/pause local music).
+- **Music list loads once** — the phone music library is cached per account
+  and the app remembers where you scrolled in the music lists.
+- **Linux unchanged** — it keeps its previous YouTube behaviour
+  (yt-dlp search/download/background playback and the round bubble).
 
 ## Features
 
@@ -109,8 +110,8 @@ their own shell and cannot reach each other's screens.
   Evox**) with activities, member roles, publications feed and join links.
 - **Focus (Pomodoro + music)** — subject-linked timer (25/5, 50/10, custom,
   4 cycles + long break), local stats and streak, a full local music player
-  (all phone songs, newest/A–Z/manual order, shuffle/repeat), **YouTube
-  audio in the background** with notification/lock-screen controls and a
+  (all phone songs, newest/A–Z/manual order, shuffle/repeat), **official YouTube player**
+  (Android/Windows, visible in Focus, pauses when you leave) and a
   personal list synced to your account (deletions stay deleted), bundled
   ambient loops (rain/library/sea). Music follows the timer: plays in focus,
   pauses in breaks.
@@ -168,18 +169,18 @@ rather than dead buttons: no home-screen widgets, no push (in-app inbox),
 no camera scan (manual code instead), no assistant microphone, course PDFs
 open in the system reader on Linux, local music from a chosen folder.
 
-**YouTube on desktop** uses bundled **yt-dlp** (Linux and Windows): paste a
-URL to listen or download M4A/MP3 into `Documents/MonCampus/Musique`;
-downloaded tracks appear in the local list with a YouTube badge. Hung streams
-retry with fresh URLs and a fresh player, and short tracks fall back to
-download-to-cache.
+**YouTube on desktop**: on **Windows** it uses the official embedded
+IFrame player (WebView2), add-by-link only, pausing when you leave Focus.
+On **Linux** it still uses bundled **yt-dlp**: paste a URL to listen or
+download M4A/MP3 into `Documents/MonCampus/Musique`; downloaded tracks
+appear in the local list with a YouTube badge.
 
 ## Tech stack
 
 | Layer | Tech |
 |---|---|
 | App | Flutter (Dart) — Android, Windows, Linux; Riverpod, go_router |
-| Audio | just_audio + audio_service (Android media session), media_kit/libmpv (desktop), yt-dlp + ffmpeg (desktop YouTube) |
+| Audio | just_audio + audio_service (Android media session), media_kit/libmpv (desktop), official YouTube IFrame player (Android/Windows), yt-dlp + ffmpeg (Linux YouTube only) |
 | Dashboard | React + Vite + Tailwind |
 | Backend | Node.js, Express, TypeScript, Firebase Admin SDK, zod validation, unpdf (PDF text extraction) |
 | Data | Firestore, Firebase Auth, FCM push, Supabase Storage (private bucket, course PDFs) |
@@ -216,10 +217,9 @@ calculator and the bubble player add zero dependencies.
   together before a real opening; App Check/CAPTCHA will be added if needed
   after that.
 
-> YouTube audio extraction is unofficial and can break when YouTube changes
-> its player; the app retries, falls back to download-then-play where
-> possible, and otherwise shows a friendly retry message. Review before any
-> Play Store publication.
+> Android and Windows use the official YouTube embedded player. The Linux
+> build still uses unofficial yt-dlp extraction, which can break when
+> YouTube changes its player; review before any Play Store publication.
 
 ## Run locally
 
@@ -271,13 +271,13 @@ as on Android.
 
 ### Build for Windows
 
-Windows builds run on GitHub Actions (`.github/workflows/`) and bundle
-`yt-dlp.exe` + `ffmpeg.exe` beside the executable, producing the release zip.
+Windows builds run on GitHub Actions (`.github/workflows/`) and produce
+the release zip (~34 MB, no yt-dlp/ffmpeg — official YouTube player).
 
 ### Tests
 
 ```bash
-cd mobile_app && flutter analyze && flutter test   # 146 tests
+cd mobile_app && flutter analyze && flutter test   # 148 tests
 cd backend && npx tsc --noEmit && npm test
 cd admin_web && npm run build
 ```
@@ -288,7 +288,7 @@ cd admin_web && npm run build
 - `admin_web/` — React administration/professor dashboard
 - `backend/` — Express API (the only door to sensitive data)
 - `firebase/` — emulator config, Firestore rules and indexes
-- `.github/workflows/` — Windows build (yt-dlp + ffmpeg bundle)
+- `.github/workflows/` — Windows build (official YouTube player, no yt-dlp)
 - `run_demo.sh` — one-command local stack
 
 ## Roadmap

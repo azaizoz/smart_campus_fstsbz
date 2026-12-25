@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/platform.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
+import 'pomodoro_logic.dart';
 import 'pomodoro_provider.dart';
+import 'youtube_embed.dart';
 
 /// Hybrid music player (approved preview
 /// mon-campus-bubble-player-preview):
@@ -52,6 +54,7 @@ class DesktopPlayerShell extends ConsumerStatefulWidget {
     this.currentPath,
     this.hideOnPomodoro = false,
     this.hidePlayer = false,
+    this.onOpenFocus,
   });
 
   final Widget child;
@@ -68,6 +71,10 @@ class DesktopPlayerShell extends ConsumerStatefulWidget {
   /// True when the signed-in role has no Focus/music space
   /// (club_admin): neither bar nor bubble ever shows.
   final bool hidePlayer;
+
+  /// Timer/local bubble tap returns to Focus (official-player
+  /// preview, Android/Windows). Null in the embedded shell.
+  final VoidCallback? onOpenFocus;
 
   @override
   ConsumerState<DesktopPlayerShell> createState() => _DesktopPlayerShellState();
@@ -96,6 +103,26 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void didUpdateWidget(DesktopPlayerShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!useOfficialYouTubePlayer) return;
+    final wasFocus = oldWidget.currentPath == '/pomodoro' ||
+        (oldWidget.currentPath?.startsWith('/pomodoro/') ?? false);
+    if (wasFocus && !_isFocus && YoutubeEmbedSession.instance.playing) {
+      YoutubeEmbedSession.instance.pause();
+      final isAr = Localizations.localeOf(context).languageCode == 'ar';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(isAr
+              ? 'توقّف فيديو YouTube كي خرجت من Focus. التايمر مازال يعدّ — انقر على الفقاعة باش ترجع.'
+              : 'Vidéo YouTube en pause : tu as quitté Focus. Le minuteur continue — touche la bulle pour revenir.'),
+        ));
+      });
+    }
   }
 
   @override
@@ -162,13 +189,17 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
     final state = ref.watch(pomodoroProvider);
     final wide = isDesktopPlayerWidth(context);
     final track = state.currentTrack;
-    final canShow = !_suppressed && track != null && !widget.hidePlayer;
-    final dismissed = _dismissedKey != null && _dismissedKey == track?.key;
+    final official = useOfficialYouTubePlayer;
+    final bubbleKey = track?.key ?? (state.running ? 'timer' : null);
+    final canShow = !_suppressed &&
+        (track != null || (official && state.running)) &&
+        !widget.hidePlayer;
+    final dismissed = _dismissedKey != null && _dismissedKey == bubbleKey;
     final showBar = canShow && _isFocus && wide;
     final showBubble = canShow && !_isFocus && !dismissed && !_expanded;
     final showExpanded = canShow && _expanded;
     if ((track == null && _expanded) ||
-        (_dismissedKey != null && track?.key != _dismissedKey) ||
+        (_dismissedKey != null && bubbleKey != _dismissedKey) ||
         (_dismissedKey != null && !_wasPlaying && state.musicPlaying)) {
       // Track ended/stopped while fullscreen: do not pop back open
       // on the next track. A hidden bubble returns on the next
@@ -177,7 +208,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
         if (!mounted) return;
         setState(() {
           if (track == null) _expanded = false;
-          if (track?.key != _dismissedKey ||
+          if (bubbleKey != _dismissedKey ||
               (!_wasPlaying && state.musicPlaying)) {
             _dismissedKey = null;
           }
@@ -193,17 +224,22 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
         final phone = size.width < 820;
-        // Default: bottom-end corner, above the phone bottom nav.
-        final defaultPos = Offset(size.width - musicBubbleSize - 14,
+        // Official-player pill is wider (timer + label); Linux
+        // keeps the round 62px bubble exactly as before.
+        final bubbleW = official ? 238.0 : musicBubbleSize;
+        final isAr = Localizations.localeOf(context).languageCode == 'ar';
+        // Default: bottom corner above the phone bottom nav;
+        // pill sits at inline-start like the preview.
+        final defaultPos = Offset(
+            official && !isAr ? 14 : size.width - bubbleW - 14,
             size.height - musicBubbleSize - (phone ? 104 : 28));
         var pos = _bubblePos ?? defaultPos;
         pos = Offset(
-          pos.dx.clamp(8.0, math.max(8.0, size.width - musicBubbleSize - 8)),
+          pos.dx.clamp(8.0, math.max(8.0, size.width - bubbleW - 8)),
           pos.dy.clamp(56.0, math.max(56.0, size.height - musicBubbleSize - 8)),
         );
         final dismissCenter = Offset(size.width / 2, size.height - 54);
-        final bubbleCenter =
-            pos + const Offset(musicBubbleSize / 2, musicBubbleSize / 2);
+        final bubbleCenter = pos + Offset(bubbleW / 2, musicBubbleSize / 2);
         final nearDismiss = (bubbleCenter - dismissCenter).distance < 76;
         return Stack(
           children: [
@@ -273,8 +309,10 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                   key: const ValueKey('music-bubble'),
                   state: state,
                   dragging: _dragging,
-                  onTap: () =>
-                      ref.read(pomodoroProvider.notifier).toggleMusic(),
+                  official: official,
+                  onTap: official
+                      ? () => widget.onOpenFocus?.call()
+                      : () => ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onLongPress: () =>
                       ref.read(pomodoroProvider.notifier).toggleMusic(),
                   onDragStart: () => setState(() {
@@ -284,19 +322,19 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                   onDragUpdate: (delta) => setState(() {
                     final cur = _bubblePos ?? pos;
                     _bubblePos = Offset(
-                      (cur.dx + delta.dx).clamp(
-                          8.0, math.max(8.0, size.width - musicBubbleSize - 8)),
+                      (cur.dx + delta.dx)
+                          .clamp(8.0, math.max(8.0, size.width - bubbleW - 8)),
                       (cur.dy + delta.dy).clamp(56.0,
                           math.max(56.0, size.height - musicBubbleSize - 8)),
                     );
                   }),
                   onDragEnd: () {
                     final cur = _bubblePos ?? pos;
-                    final center = cur +
-                        const Offset(musicBubbleSize / 2, musicBubbleSize / 2);
+                    final center =
+                        cur + Offset(bubbleW / 2, musicBubbleSize / 2);
                     if ((center - dismissCenter).distance < 76) {
                       setState(() => _dragging = false);
-                      _hideBubble(track.key);
+                      _hideBubble(bubbleKey);
                       return;
                     }
                     // Snap to the nearest horizontal edge, springy.
@@ -304,7 +342,7 @@ class _DesktopPlayerShellState extends ConsumerState<DesktopPlayerShell> {
                       _dragging = false;
                       _bubblePos = Offset(
                         center.dx > size.width / 2
-                            ? size.width - musicBubbleSize - 14
+                            ? size.width - bubbleW - 14
                             : 14,
                         cur.dy,
                       );
@@ -354,6 +392,7 @@ class _MusicBubble extends StatelessWidget {
     super.key,
     required this.state,
     required this.dragging,
+    this.official = false,
     required this.onTap,
     required this.onLongPress,
     required this.onDragStart,
@@ -363,6 +402,10 @@ class _MusicBubble extends StatelessWidget {
 
   final PomodoroState state;
   final bool dragging;
+
+  /// Android/Windows preview pill: timer + local-music state,
+  /// tap returns to Focus. Linux keeps the round bubble.
+  final bool official;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onDragStart;
@@ -371,6 +414,7 @@ class _MusicBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (official) return _pill(context);
     final track = state.currentTrack!;
     final duration = state.musicDuration.inMilliseconds;
     final progress = duration == 0
@@ -438,6 +482,95 @@ class _MusicBubble extends StatelessWidget {
                           size: 13,
                           color: AppColors.ink,
                         ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Preview pill: gradient, state dot, remaining time, label.
+  /// Timer-only (◷) or local-music-playing (♪); never YouTube.
+  Widget _pill(BuildContext context) {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final localPlaying = state.musicPlaying && state.currentTrack != null;
+    final isFocus = state.phase == PomodoroPhase.focus;
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      onPanStart: (_) => onDragStart(),
+      onPanUpdate: (d) => onDragUpdate(d.delta),
+      onPanEnd: (_) => onDragEnd(),
+      child: AnimatedScale(
+        scale: dragging ? 1.05 : 1.0,
+        duration: musicBubbleAnim,
+        curve: Curves.easeOutBack,
+        child: Container(
+          width: 238,
+          height: musicBubbleSize,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2B2260), Color(0xFF3A1F56)],
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+            ),
+            border: Border.all(color: const Color(0xFF5546A8)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                      colors: [Color(0xFF7C5CFF), Color(0xFFEC4899)]),
+                ),
+                child: Icon(localPlaying ? Icons.music_note : Icons.schedule,
+                    color: Colors.white, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(_fmt(Duration(seconds: state.remainingSeconds)),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    )),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  localPlaying
+                      ? (isAr
+                          ? 'موسيقى التليفون تخدم · ارجع لـ Focus'
+                          : 'Musique locale · retour Focus')
+                      : (isFocus
+                          ? (isAr
+                              ? 'جلسة تركيز · ارجع لـ Focus'
+                              : 'Session focus · retour Focus')
+                          : (isAr
+                              ? 'استراحة · ارجع لـ Focus'
+                              : 'Pause · retour Focus')),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 11.5,
+                      height: 1.25),
                 ),
               ),
             ],

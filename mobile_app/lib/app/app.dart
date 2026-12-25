@@ -235,6 +235,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                           currentPath: path,
                           hideOnPomodoro: true,
                           hidePlayer: hidePlayer,
+                          onOpenFocus: () => router.go('/pomodoro'),
                           child: child,
                         );
                       }
@@ -244,6 +245,7 @@ class _MonCampusAppState extends ConsumerState<MonCampusApp>
                           currentPath: path,
                           hideOnPomodoro: true,
                           hidePlayer: hidePlayer,
+                          onOpenFocus: () => router.go('/pomodoro'),
                           child: Row(
                             children: [
                               // Material: the sidebar sits outside the Navigator,

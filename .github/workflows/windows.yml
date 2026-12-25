@@ -15,6 +15,9 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Ensure NuGet (WebView2 plugin build)
+        shell: pwsh
+        run: nuget help | Select-Object -First 1
       - name: Build Windows release (production)
         working-directory: mobile_app
         shell: pwsh
@@ -25,18 +28,13 @@ jobs:
           flutter config --enable-windows-desktop
           flutter pub get
           flutter build windows --release --dart-define=USE_EMULATOR=false --dart-define=API_BASE_URL=https://mon-campus-backend.onrender.com/api --dart-define=FIREBASE_API_KEY=$env:FIREBASE_API_KEY --dart-define=FIREBASE_APP_ID=1:143692948289:android:26b7b1355cebb000f537c0 --dart-define=FIREBASE_MESSAGING_SENDER_ID=143692948289
-      - name: Bundle yt-dlp + ffmpeg (YouTube play/download like Linux)
+      - name: Verify no yt-dlp/ffmpeg bundled (official YouTube player)
         shell: pwsh
         run: |
           $src = 'mobile_app/build/windows/x64/runner/Release'
-          Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile "$src/yt-dlp.exe"
-          Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract -Force
-          $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          Copy-Item $ff.FullName "$src/ffmpeg.exe"
-          & "$src/yt-dlp.exe" --version
-          & "$src/ffmpeg.exe" -version | Select-Object -First 1
-          Get-Item "$src/yt-dlp.exe","$src/ffmpeg.exe" | Select-Object Name,Length
+          if (Test-Path "$src/yt-dlp.exe") { throw "yt-dlp.exe must not be bundled" }
+          if (Test-Path "$src/ffmpeg.exe") { throw "ffmpeg.exe must not be bundled" }
+          Get-ChildItem $src | Select-Object Name,Length
       - name: Package zip
         shell: pwsh
         run: |
